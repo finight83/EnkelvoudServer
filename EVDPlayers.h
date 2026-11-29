@@ -826,7 +826,11 @@ inline void handleApiConfig(AsyncWebServerRequest *request, uint8_t *data,
   // ---- Phase 2: apply. No early returns here. ----
   bool changed = false;
   if (muteExplicit) {
-    masterMuted = input["masterMuted"].as<bool>();
+    // [mute-unmute-fade-server] Arm the 2 s ramp on a 1 -> 0 edge, so an
+    // unmute fades back in instead of snapping (heard as a pop).
+    bool mm = input["masterMuted"].as<bool>();
+    if (masterMuted && !mm) g_unmuteFadeArmed = true;
+    masterMuted = mm;
     changed = true;
   }
   if (input.containsKey("mode") && input["mode"].is<const char*>()) {
@@ -848,7 +852,12 @@ inline void handleApiConfig(AsyncWebServerRequest *request, uint8_t *data,
   }
   if (input.containsKey("masterVolume") && input["masterVolume"].is<int>()) {
     masterVolume = (uint8_t)(int)input["masterVolume"];
-    if (!muteExplicit) masterMuted = false;   // slider still unmutes; explicit mute wins
+    if (!muteExplicit) {
+      // [mute-unmute-fade-zone-only] No fade is armed here: the volume slider
+      // posts continuously while it is dragged, and ramping the gain back from
+      // silence on every step made the volume control unusable.
+      masterMuted = false;   // slider still unmutes; explicit mute wins
+    }
     changed = true;
   }
   if (input.containsKey("audioBufferMs") && input["audioBufferMs"].is<int>()) {
@@ -915,6 +924,20 @@ inline void handleApiConfig(AsyncWebServerRequest *request, uint8_t *data,
     request->send(400, "application/json",
       "{\"ok\":false,\"error\":\"No valid settings were supplied\"}");
     return;
+  }
+
+  // [save-server-name-nvs-immediate] Flush server_name immediately to NVS.
+  // The deferred writer in loop() only flushes on quiet I2S or after MAX_DEFER_MS (30 s).
+  // If the server is restarted shortly after changing the name, the change was lost.
+  PrefsGuard pg;
+  if (pg.ok()) {
+    if (preferences.begin("enkelvoud", false)) {
+      preferences.putString("server_name", serverName);
+      preferences.end();
+      LOGI("Server name \"%s\" saved to NVS", serverName.c_str());
+    } else {
+      LOGW("Failed to open NVS to save server_name");
+    }
   }
 
   settingsDirty = true; settingsDirtySince = millis();

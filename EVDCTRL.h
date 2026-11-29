@@ -174,22 +174,11 @@ static const char EVDCTRL_HTML[] PROGMEM = R"HTML(<!DOCTYPE html>
        with the viewport. Below 420 px the label font drops far enough that
        "Add Room" and "Mute all" still fit next to each other, which is what
        the wrapped row looked like it was trying to do before. */
-    .zone-action-bar .btn-glass {
-      flex: 1 1 0;
-      min-width: 0;
-      justify-content: center;
-      gap: 6px;
-      padding: 8px 10px;
-      font-size: clamp(.6rem, 3.1vw, .85rem);
-      white-space: nowrap;
-      overflow: hidden;
-    }
-    .zone-action-bar .btn-glass .pill-label { overflow: hidden; text-overflow: ellipsis; }
-    @media (max-width: 420px) {
-      .zone-action-bar { gap: 6px; padding: 0 12px; }
-      .zone-action-bar .btn-glass { gap: 4px; padding: 7px 6px; }
-      .zone-action-bar .btn-glass svg { width: 14px; height: 14px; }
-    }
+    /* [layout-parity] Compact pills, left aligned, exactly like the PC
+       dashboard. They no longer stretch across the bar; on a narrow phone
+       the row may wrap rather than squeeze the labels. */
+    .zone-action-bar { flex-wrap: wrap; padding: 0; }
+    .zone-action-bar .btn-glass { flex: 0 0 auto; white-space: nowrap; }
     /* EQ preset selector, shared vocabulary with the PC dashboard. */
     #eqPresetSelect {
       background: rgba(0,0,0,0.35); border: 1px solid var(--hair);
@@ -206,25 +195,38 @@ static const char EVDCTRL_HTML[] PROGMEM = R"HTML(<!DOCTYPE html>
     .zone-header { display: flex; justify-content: space-between; align-items: center; margin-bottom: 12px; border-bottom: 1px solid rgba(255,255,255,0.1); padding-bottom: 8px; gap: 6px; }
     .zone-header input { background: transparent; border: none; color: #fff; font-size: 1.1rem; font-weight: 600; width: 60%; }
     .zone-header input:focus { outline: 1px solid var(--accent-primary); border-radius: 4px; padding: 2px; }
-    .zone-controls { margin-bottom: 12px; }
-    .zone-row { display: flex; justify-content: space-between; font-size: 0.75rem; color: var(--text-muted); margin-bottom: 4px; align-items: center; }
-    .zone-controls input[type=range] { width: 100%; -webkit-appearance: none; height: 5px; background: rgba(255,255,255,0.2); border-radius: 3px; outline: none; }
-    .zone-controls input[type=range]::-webkit-slider-thumb { -webkit-appearance: none; width: 14px; height: 14px; border-radius: 50%; background: #fff; cursor: pointer; border: 2px solid var(--accent-secondary); }
-    .zone-actions { display: flex; gap: 8px; margin-top: 8px; justify-content: space-between; }
+    /* [zone-header-controls] Volume and mute sit between the room name and
+       Del, so a room reads left to right: name | volume | mute | Del. */
+    .zone-hdr-ctl { display: flex; align-items: center; gap: 6px; flex: 0 0 auto; }
+    .zone-header .zone-vol { width: 72px; flex: 0 0 auto; }
+    .zone-header .zone-vol::-webkit-slider-thumb { width: 12px; height: 12px; }
+    .zone-vol-val { font-size: .7rem; color: var(--text-muted); font-variant-numeric: tabular-nums; min-width: 30px; text-align: right; }
+    .zone-header .zone-mute-btn { width: 30px; height: 30px; padding: 0; border-radius: 10px; display: inline-flex; align-items: center; justify-content: center; }
+    .zone-header .zone-mute-btn svg { width: 15px; height: 15px; stroke: currentColor; fill: none; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+    .zone-header .zone-mute-btn .ico-off { display: none; }
+    .zone-header .zone-mute-btn.btn-mute-active .ico-on { display: none; }
+    .zone-header .zone-mute-btn.btn-mute-active .ico-off { display: block; }
+    .zone-header .zone-del-btn { padding: 4px 9px; font-size: .72rem; border-color: rgba(255,107,129,.55); color: var(--danger); }
+    .zone-header .zone-del-btn:hover { border-color: rgba(255,107,129,.9); }
 
-    .node-chip { background: rgba(255,255,255,0.08); border: 1px solid rgba(255,255,255,0.15); border-radius: 12px; padding: 10px 12px; margin-bottom: 10px; cursor: grab; transition: transform 0.2s; display: flex; justify-content: space-between; align-items: center; gap: 10px; }
+    /* [node-chip-line] One thin row per node, reading left to right as
+       name | IP | latency | version - identical to the PC dashboard. The gear
+       and the move/remove buttons stay on the right. */
+    .node-chip { background: rgba(255,255,255,0.08); border: 1px solid rgba(255,255,255,0.15); border-radius: 10px; padding: 5px 8px; margin-bottom: 6px; cursor: grab; transition: background 0.2s; display: flex; justify-content: space-between; align-items: center; gap: 8px; }
     .node-chip:active { cursor: grabbing; }
-    .node-chip:hover { background: rgba(255,255,255,0.12); transform: translateY(-2px); }
-    .node-meta { min-width: 0; }
-    .node-meta strong { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-    /* [node-latency-chip] per-node latency, right of the IP, left of the actions */
-    .node-lat { flex: 0 0 auto; font-size: 0.72rem; font-weight: 600; font-variant-numeric: tabular-nums; color: var(--text-muted); background: rgba(255,255,255,0.05); border: 1px solid rgba(255,255,255,0.10); border-radius: 999px; padding: 3px 9px; white-space: nowrap; }
-    .node-lat.warn { color: var(--warn); border-color: rgba(251,191,36,0.4); }
-    .node-chip.offline .node-lat { opacity: .6; }
-    .zone-lat { flex: 0 0 auto; font-size: 0.7rem; font-weight: 600; font-variant-numeric: tabular-nums; color: var(--text-muted); border: 1px solid rgba(255,255,255,0.10); border-radius: 999px; padding: 2px 8px; white-space: nowrap; }
-    .zone-lat.warn { color: var(--warn); border-color: rgba(251,191,36,0.4); }
-    .node-ip { font-size: 0.75rem; color: var(--text-muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-    .gear { flex: 0 0 auto; width: 34px; height: 34px; border-radius: 50%; display: flex; align-items: center; justify-content: center; background: rgba(255,255,255,0.06); border: 1px solid rgba(255,255,255,0.15); color: var(--accent-primary); font-size: 1.15rem; text-decoration: none; cursor: pointer; transition: all 0.2s; }
+    .node-chip:hover { background: rgba(255,255,255,0.12); }
+    .node-meta { display: flex; align-items: baseline; gap: 7px; min-width: 0; font-size: 0.78rem; line-height: 1.5; white-space: nowrap; overflow: hidden; }
+    .node-meta strong { font-weight: 600; font-size: 0.8rem; color: var(--text-main); overflow: hidden; text-overflow: ellipsis; }
+    .node-meta .node-sep { color: rgba(255,255,255,0.22); }
+    .node-ip { color: var(--text-muted); font-variant-numeric: tabular-nums; display: none; }
+    .node-chip:hover .node-ip { display: inline; }
+    .node-sep-ip { display: none; }
+    .node-chip:hover .node-sep-ip { display: inline; }
+    .node-lat { color: var(--text-muted); font-variant-numeric: tabular-nums; min-width: 42px; }
+    .node-lat.warn { color: #ffb020; }
+    .node-lat.bad  { color: var(--danger); }
+    .node-ver { color: var(--text-muted); font-size: 0.72rem; }
+    .gear { flex: 0 0 auto; width: 26px; height: 26px; border-radius: 50%; display: flex; align-items: center; justify-content: center; background: rgba(255,255,255,0.06); border: 1px solid rgba(255,255,255,0.15); color: var(--accent-primary); font-size: 0.95rem; text-decoration: none; cursor: pointer; transition: all 0.2s; }
     .gear:hover { background: rgba(0,210,255,0.15); color: #fff; transform: scale(1.08); }
     .node-chip.offline { opacity: 0.5; filter: grayscale(0.75); }
     .node-chip.offline:hover { background: rgba(255,255,255,0.06); transform: none; }
@@ -260,23 +262,22 @@ static const char EVDCTRL_HTML[] PROGMEM = R"HTML(<!DOCTYPE html>
     .enc-card { background: rgba(255,255,255,0.03); border: 1px solid rgba(255,255,255,0.1); border-top: 1px solid rgba(255,255,255,0.2); border-radius: 16px; padding: 20px; margin-bottom: 20px; }
     .enc-card h3 { font-size: 1rem; margin-bottom: 12px; color: var(--text-main); font-weight: 600; }
     .enc-target-row { display: flex; align-items: center; gap: 14px; padding: 6px 0 12px; border-bottom: 1px solid rgba(255,255,255,0.08); margin-bottom: 12px; }
-    .enc-target-row .enc-label { font-size: .82rem; color: var(--text-muted); text-transform: uppercase; letter-spacing: .5px; white-space: nowrap; }
+    .enc-target-row .enc-label { font-size: .85rem; color: var(--text-muted); white-space: nowrap; }
     .enc-target-row input[type=range] { flex: 1 1 auto; -webkit-appearance: none; height: 6px; background: rgba(255,255,255,0.2); border-radius: 3px; outline: none; }
     .enc-target-row input[type=range]::-webkit-slider-thumb { -webkit-appearance: none; width: 18px; height: 18px; border-radius: 50%; background: #fff; cursor: pointer; border: 2px solid var(--accent-secondary); box-shadow: 0 0 15px rgba(0,210,255,0.8); }
     .enc-target-row .enc-target-val { font-size: 1rem; font-weight: 700; color: var(--accent-primary); font-variant-numeric: tabular-nums; min-width: 80px; text-align: right; }
-    .enc-field { display: flex; align-items: center; gap: 10px; padding: 9px 0; border-bottom: 1px solid rgba(255,255,255,0.06); }
+    /* [enc-flat-list] One surface, hairline rows: settings are listed, not
+       each wrapped in its own box. */
+    .enc-list { padding: 4px 18px; }
+    .enc-list .enc-target-row { margin-bottom: 0; padding: 11px 0; border-bottom: 1px solid rgba(255,255,255,0.06); }
+    .enc-list .enc-target-row:last-child { border-bottom: 0; }
+    .enc-field { display: flex; align-items: center; gap: 10px; padding: 11px 0; border-bottom: 1px solid rgba(255,255,255,0.06); }
     .enc-field:last-child { border-bottom: 0; }
     .enc-field .enc-label { flex: 1 1 auto; color: var(--text-muted); font-size: .85rem; }
-    .enc-field .enc-value { font-weight: 600; font-variant-numeric: tabular-nums; min-width: 70px; text-align: right; }
-    .enc-field.auto .enc-value { color: var(--text-muted); font-style: italic; }
-    .enc-field .enc-input { display: none; width: 100px; padding: 6px 10px; background: rgba(0,0,0,0.42); border: 1px solid rgba(255,255,255,0.2); border-radius: 6px; color: var(--text-main); font: inherit; font-size: .88rem; }
-    .enc-field.manual .enc-value { display: none; }
-    .enc-field.manual .enc-input { display: inline-block; }
-    .enc-lock { background: transparent; border: 1px solid rgba(255,255,255,0.2); border-radius: 6px; width: 34px; height: 34px; cursor: pointer; color: var(--text-muted); font-size: 1rem; line-height: 1; display: flex; align-items: center; justify-content: center; transition: all .15s; flex: 0 0 auto; }
-    .enc-lock:hover { background: rgba(255,255,255,0.1); }
-    .enc-lock.locked { background: var(--accent-primary); color: #000; border-color: transparent; }
-    .enc-field.readonly .enc-value { color: var(--text-muted); font-style: italic; }
-    .enc-field.readonly { opacity: .7; }
+    /* [enc-always-editable] No lock buttons: every field is a live control. */
+    .enc-field .enc-input { flex: 0 0 auto; width: auto; min-width: 130px; max-width: 55%; padding: 7px 10px; background: rgba(0,0,0,0.42); border: 1px solid rgba(255,255,255,0.2); border-radius: 8px; color: var(--text-main); font: inherit; font-size: .88rem; }
+    .enc-field select.enc-input { cursor: pointer; }
+    .enc-field input[type="range"] { flex: 1 1 auto; min-width: 80px; }
     .enc-hint { font-size: .78rem; color: var(--text-muted); margin-top: 8px; line-height: 1.5; }
 
     /* ---- Analyze/Record modal ----------------------------------------- */
@@ -457,13 +458,16 @@ static const char EVDCTRL_HTML[] PROGMEM = R"HTML(<!DOCTYPE html>
     }
     .zone-box { padding: 18px; border-radius: 22px; }
     .zone-container { grid-template-columns: repeat(auto-fit, minmax(320px, 1fr)); gap: 16px; }
-    .zone-actions { justify-content: flex-start; gap: 8px; }
     .zone-action-bar { display: flex; gap: 10px; align-items: center; margin: 2px 0 14px; }
     /* The servers card used to be inset 30px further than the room cards. */
     .zones-controls { padding-left: 0; padding-right: 0; }
     .zone-action-bar .btn-glass { display: inline-flex; align-items: center; gap: 8px; }
     .zone-action-bar .btn-glass.active {
-      background: rgba(255,255,255,0.16); border-color: var(--hair-strong); color: #fff;
+      background: rgba(16,185,129,0.22);
+      border-color: rgba(16,185,129,0.75);
+      color: #7cf2c2;
+      box-shadow: 0 0 0 1px rgba(16,185,129,0.35) inset, 0 0 12px rgba(16,185,129,0.35);
+      font-weight: 650;
     }
     .zone-action-bar .btn-glass svg { width: 17px; height: 17px; stroke: currentColor;
       fill: none; stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round; }
@@ -496,15 +500,15 @@ static const char EVDCTRL_HTML[] PROGMEM = R"HTML(<!DOCTYPE html>
     .enc-target-row { gap: 14px; }
     .node-chip {
       background: rgba(255,255,255,0.05); border: 1px solid var(--hair);
-      border-radius: 14px; padding: 11px 13px;
+      border-radius: 10px; padding: 5px 8px;
     }
     .node-chip:hover { background: rgba(255,255,255,0.09); transform: none; }
-    .zone-header input {
+    .zone-header { gap: 8px; flex-wrap: wrap; border-bottom: 1px solid var(--hair); padding-bottom: 10px; }
+    .zone-header > input[type="text"] {
+      flex: 1 1 110px; width: auto; min-width: 0;
       background: transparent; border: none; font-size: 1rem; font-weight: 600;
       color: var(--text-main); padding: 4px 0;
     }
-    .zone-header { border-bottom: 1px solid var(--hair); padding-bottom: 10px; }
-    .zone-row { color: var(--text-muted); }
 
     /* Controls --------------------------------------------------------------- */
     .btn-glass, .btn {
@@ -854,13 +858,21 @@ static const char EVDCTRL_HTML[] PROGMEM = R"HTML(<!DOCTYPE html>
             <svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="2"/><path d="M7.5 7.5a6.4 6.4 0 000 9"/><path d="M16.5 7.5a6.4 6.4 0 010 9"/><path d="M4.5 4.5a10.6 10.6 0 000 15"/><path d="M19.5 4.5a10.6 10.6 0 010 15"/></svg>
             DLNA
           </button>
+          <button type="button" class="nav-btn" onclick="openTab(event, 'tab-advanced')">
+            <svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 00.33 1.82l.06.06a2 2 0 010 2.83 2 2 0 01-2.83 0l-.06-.06a1.65 1.65 0 00-1.82-.33 1.65 1.65 0 00-1 1.51V21a2 2 0 01-2 2 2 2 0 01-2-2v-.09A1.65 1.65 0 009 19.4a1.65 1.65 0 00-1.82.33l-.06.06a2 2 0 01-2.83 0 2 2 0 010-2.83l.06-.06a1.65 1.65 0 00.33-1.82 1.65 1.65 0 00-1.51-1H3a2 2 0 01-2-2 2 2 0 012-2h.09A1.65 1.65 0 004.6 9a1.65 1.65 0 00-.33-1.82l-.06-.06a2 2 0 010-2.83 2 2 0 012.83 0l.06.06a1.65 1.65 0 001.82.33H9a1.65 1.65 0 001-1.51V3a2 2 0 012-2 2 2 0 012 2v.09a1.65 1.65 0 001 1.51 1.65 1.65 0 001.82-.33l.06-.06a2 2 0 012.83 0 2 2 0 010 2.83l-.06.06a1.65 1.65 0 00-.33 1.82V9a1.65 1.65 0 001.51 1H21a2 2 0 012 2 2 2 0 01-2 2h-.09a1.65 1.65 0 00-1.51 1z"/></svg>
+            Advanced
+          </button>
           <button type="button" class="nav-btn" onclick="openUpdateWizard()">
             <svg viewBox="0 0 24 24"><path d="M12 4v10m0 0l-4-4m4 4l4-4M5 19h14"/></svg>
             Update
           </button>
           <!-- [analyze-in-menu] Analyze lives in the main menu, as on the PC
-               server. It is the only thing that turns logging on now. -->
-          <button type="button" class="nav-btn nav-btn-primary" id="analyzeBtn" title="Record up to 10 min — click Finish Now to end early">
+               server. It is the only thing that turns logging on now.
+               [analyze-nav-plain] No nav-btn-primary: the glow made Analyze
+               read as the selected tab and stole attention from the real
+               navigation. It is a plain menu button like the others; the
+               recording state shows through the label and the modal. -->
+          <button type="button" class="nav-btn" id="analyzeBtn" title="Record up to 10 min — click Finish Now to end early">
             <svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="8"/><circle cx="12" cy="12" r="3" fill="currentColor" stroke="none"/></svg>
             <span id="analyzeLabel">Analyze</span>
           </button>
@@ -877,48 +889,40 @@ static const char EVDCTRL_HTML[] PROGMEM = R"HTML(<!DOCTYPE html>
 
     <!-- ======================= TAB: ZONES ======================= -->
     <div id="tab-zones" class="tab-content active">
-      <!-- [zone-action-bar] Same bar as the PC server: Add Room, EQ, Quiet and
-           Mute all, on one row that scales down instead of wrapping. The four
-           pills share the width (flex 1 1 0 with a min-width), their labels
-           shrink with clamp(), and the icons step down on a phone, so all four
-           always sit next to each other. -->
+      <!-- [layout-parity] Same order as the PC dashboard: Servers card,
+           Discovered nodes, action bar (Add Room / EQ / Quiet / Mute all),
+           then the rooms. No "Zone Architecture" heading. -->
+      <div class="zones-controls" style="padding-bottom: 0;">
+        <div class="control-card" style="margin-bottom: 16px;">
+          <div id="serverList" style="display:flex;flex-direction:column;gap:6px;"></div>
+          <div class="muted" id="srv-state" style="font-size:0.75rem;margin-top:6px;"></div>
+        </div>
+      </div>
+      <div class="control-card" id="discoveredCard" style="display:none; margin: 0 0 16px;">
+        <div class="data-label" style="margin-bottom:8px;">Discovered nodes &mdash; drag into a room to assign (muted until then)</div>
+        <div id="discoveredContainer" style="display:flex; flex-wrap:wrap; gap:8px;"></div>
+      </div>
       <div class="zone-action-bar">
-        <button type="button" class="btn-glass" onclick="createNewZone()" title="Add a room">
-          <svg viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg>
-          <span class="pill-label">Add Room</span>
+        <!-- [action-bar-pc] Same four plain pills as the PC dashboard: text
+             only, one icon on EQ. No per-pill SVG labels, so the bar keeps
+             the PC's width and rhythm on both phone and desktop. -->
+        <button type="button" class="btn-glass" onclick="createNewZone()">
+          + Add Room
         </button>
-        <button type="button" class="btn-glass" id="eqBtn"
-                onclick="openEqPanel()" title="10-band equalizer">
+        <button type="button" class="btn-glass" id="eqBtn" title="10-band equalizer">
           <svg viewBox="0 0 24 24"><path d="M6 20V10M12 20V4M18 20V13"/><path d="M4 10h4M10 4h4M16 13h4"/></svg>
-          <span class="pill-label">EQ</span>
+          EQ
         </button>
         <button type="button" class="btn-glass" id="quietAllBtn"
                 onclick="toggleQuietMode()" aria-pressed="false"
                 title="Quiet Mode for every room: band-passed, quieter stream">
-          <svg viewBox="0 0 24 24"><path d="M20 14.5A8.5 8.5 0 019.5 4a7 7 0 1010.5 10.5z"/></svg>
-          <span class="pill-label">Quiet</span>
+          Quiet
         </button>
         <button type="button" class="btn-glass" id="muteAllBtn"
                 onclick="muteAllZones()"
-                title="Mute every room (per-room mute is kept)">
-          <svg viewBox="0 0 24 24"><path d="M11 5L6 9H3v6h3l5 4V5z"/><path d="M16 9l5 6M21 9l-5 6"/></svg>
-          <span class="pill-label">Mute all</span>
+                title="Mute every room at once - unmute any room on its own afterwards">
+          Mute all
         </button>
-      </div>
-      <div class="zones-controls" style="padding-bottom: 0;">
-        
-        <!-- [layout-parity] + Add Room moved to the action bar (PC layout) -->
-        <div class="zone-toolbar" style="flex-wrap:wrap;gap:10px; margin-bottom: 10px; display: flex; justify-content: flex-start; align-items: center; width: 100%;">
-          <div style="display:flex;gap:10px;align-items:center;">
-            <h2 class="section-title" style="margin:0;">Zone Architecture</h2>
-          </div>
-        </div>
-
-
-      </div>
-      <div class="control-card" id="discoveredCard" style="display:none; margin: 0 30px 16px;">
-        <div class="data-label" style="margin-bottom:8px;">Discovered nodes &mdash; drag into a room to assign (muted until then)</div>
-        <div id="discoveredContainer" style="display:flex; flex-wrap:wrap; gap:8px;"></div>
       </div>
       <div class="zone-container" id="zonesContainer">
         <div class="control-card"><p class="muted">Loading zone map...</p></div>
@@ -995,146 +999,83 @@ static const char EVDCTRL_HTML[] PROGMEM = R"HTML(<!DOCTYPE html>
     <div id="tab-advanced" class="tab-content">
 
       <div id="adv-encoding" class="sub-panel active">
-        <h2 class="section-title" style="font-size:1.1rem;">Encoding</h2>
-
-        <!-- [encoding-pc-layout] PC parity: full-width preset row, then a
-             two-column grid of settings cards. -->
-        <div class="enc-card">
-          <div class="enc-field" style="border-bottom: none; padding-bottom: 0;">
-            <span class="enc-label">Mode</span>
-            <select id="mode-select" class="mode-select" style="width: 140px;" aria-label="Playback mode">
+        <!-- [encoding-pc-layout] Same shape as the PC dashboard's Advanced
+             tab: one flat list of settings rows, then Save / Revert / Load
+             Defaults. No per-field cards, no lock buttons, no hints - every
+             row is a live control, exactly like EnkelvoudPC. -->
+        <div class="enc-card enc-list">
+          <div class="enc-field">
+            <span class="enc-label" title="Playback preset: Off / Music / Movie. Each mode keeps its own encoder preset.">Mode</span>
+            <select id="mode-select" class="enc-input" aria-label="Playback mode">
               <option value="off">Off</option>
               <option value="music">Music</option>
               <option value="movie">Movie</option>
             </select>
           </div>
 
-          <p class="enc-hint">
-            Selecting a preset automatically adjusts the node's target latency, audio buffer, and encoder complexity. 
-            (Use the 🌙 icon on the Zones tab for frequency limiting).
-          </p>
-        </div>
-
-        <div class="grid-2">
-        <div class="enc-card">
-          <h3>Target Quality</h3>
           <div class="enc-target-row">
             <span class="enc-label">Target Bitrate</span>
             <input type="range" id="enc-bitrate" min="32" max="192" step="8" value="96">
             <span class="enc-target-val" id="enc-bitrate-val">96 kbps</span>
           </div>
-          <p class="enc-hint">
-            Suggested fields below auto-calculate from the target bitrate. Click
-            the <b>🔓 lock</b> button to override any value manually.
-          </p>
-        </div>
 
-      <div class="enc-card">
-        <h3>Target Buffer Latency</h3>
-        <div class="enc-target-row">
-          <span class="enc-label">Buffer (ms)</span>
-          <!-- [buffer-latency-floor] min matches AUDIO_BUFFER_MIN_MS (EVDState.h).
-              Values below 20 are rejected by /api/config -> 400. Regenerate
-              EVDCTRL_GZ.h after editing this attribute. -->
-          <input type="range" id="buffer-latency" min="20" max="300" step="5" value="150">
-          <span class="enc-target-val" id="buffer-latency-val">150 ms</span>
-        </div>
-        <p class="enc-hint">
-          This configured target (<code>bufferMs</code>) is sent to every player.
-          Node-reported latency and actual playout timing are separate measurements.
-          Higher values increase resistance to network jitter but increase latency.
-        </p>
-      </div>
-
-        <div class="enc-card">
-          <h3>Encoder Settings</h3>
-          <!-- [complexity-manual] No lock button: complexity is never derived
-               from anything else, so there is nothing to unlock from. -->
-          <div class="enc-field manual" data-field="complexity">
-            <span class="enc-label">Complexity (0–10)</span>
-            <span class="enc-value" id="enc-complexity-val">8</span>
-            <input type="number" class="enc-input" id="enc-complexity-in" min="0" max="10" step="1" value="8">
+          <div class="enc-target-row">
+            <span class="enc-label">Buffer (ms)</span>
+            <!-- [buffer-latency-floor] min matches AUDIO_BUFFER_MIN_MS (EVDState.h).
+                Values below 20 are rejected by /api/config -> 400. Regenerate
+                EVDCTRL_GZ.h after editing this attribute. -->
+            <input type="range" id="buffer-latency" min="20" max="300" step="5" value="150">
+            <span class="enc-target-val" id="buffer-latency-val">150 ms</span>
           </div>
-          <div class="enc-field auto" data-field="vbr">
+
+          <div class="enc-field">
+            <span class="enc-label">Complexity (0–10)</span>
+            <input type="number" class="enc-input" id="enc-complexity-in" min="0" max="10" step="1" value="4">
+          </div>
+          <div class="enc-field">
             <span class="enc-label">Variable Bitrate (VBR)</span>
-            <span class="enc-value" id="enc-vbr-val">On</span>
             <select class="enc-input" id="enc-vbr-in">
               <option value="1">On</option>
               <option value="0">Off</option>
             </select>
-            <button type="button" class="enc-lock" id="enc-vbr-lock" data-field="vbr" title="Unlock to override">🔓</button>
           </div>
-          <div class="enc-field auto" data-field="vbrConstraint">
+          <div class="enc-field">
             <span class="enc-label">VBR Constraint (bound peak)</span>
-            <span class="enc-value" id="enc-vbrConstraint-val">On</span>
             <select class="enc-input" id="enc-vbrConstraint-in">
               <option value="1">On</option>
               <option value="0">Off</option>
             </select>
-            <button type="button" class="enc-lock" id="enc-vbrConstraint-lock" data-field="vbrConstraint" title="Unlock to override">🔓</button>
           </div>
-          <div class="enc-field auto" data-field="signal">
+          <div class="enc-field">
             <span class="enc-label">Signal Type</span>
-            <span class="enc-value" id="enc-signal-val">Music</span>
             <select class="enc-input" id="enc-signal-in">
               <option value="music">Music</option>
               <option value="voice">Voice</option>
               <option value="auto">Auto</option>
             </select>
-            <button type="button" class="enc-lock" id="enc-signal-lock" data-field="signal" title="Unlock to override">🔓</button>
           </div>
-          <div class="enc-field auto" data-field="application">
+          <div class="enc-field">
             <span class="enc-label">Application</span>
-            <span class="enc-value" id="enc-application-val">Audio</span>
             <select class="enc-input" id="enc-application-in">
               <option value="audio">Audio</option>
               <option value="voip">VoIP</option>
               <option value="lowdelay">Low Delay (Not for Music)</option>
             </select>
-            <button type="button" class="enc-lock" id="enc-application-lock" data-field="application" title="Unlock to override">🔓</button>
           </div>
-        </div>
-
-        <div class="enc-card">
-          <h3>Opus Sample Rate</h3>
-          <div class="enc-field" style="border-bottom: none; padding-bottom: 0;">
-            <span class="enc-label">Encoder / Node Decoder Rate</span>
-            <select id="enc-sampleRate-in" class="mode-select" style="width: auto; min-width: 220px;" aria-label="Opus sample rate">
+          <div class="enc-field">
+            <span class="enc-label" title="24 kHz saves server CPU and bandwidth but discards content above 12 kHz and costs node CPU on resampling.">Encoder / Node Decoder Rate</span>
+            <select id="enc-sampleRate-in" class="enc-input" aria-label="Opus sample rate">
               <option value="48000">48 kHz (default, full quality)</option>
               <option value="24000">24 kHz (lower CPU on nodes)</option>
             </select>
           </div>
-          <p class="enc-hint">
-            Changing the rate re-creates the server encoder and notifies every
-            node to re-create its decoder at the matching rate. Audio pauses
-            for ~40&nbsp;ms during the switch. Use 24&nbsp;kHz to save <b>server</b>
-            encoding CPU and bandwidth; node decoders will consume slightly
-            <i>more</i> CPU due to resampling, and audio content above 12&nbsp;kHz
-            is permanently discarded.
-          </p>
-        </div>
         </div>
 
-                <div class="enc-card">
-          <h3>Transport / Buffer</h3>
-          <div class="enc-field readonly"><span class="enc-label">Source Sample Rate</span><span class="enc-value" id="enc-source-rate">— Hz</span></div>
-          <div class="enc-field readonly"><span class="enc-label">Opus Sample Rate</span><span class="enc-value" id="enc-opus-rate">48,000 Hz</span></div>
-          <div class="enc-field readonly"><span class="enc-label">Channels</span><span class="enc-value">2 (Stereo)</span></div>
-          <div class="enc-field readonly"><span class="enc-label">Frame Duration</span><span class="enc-value">20 ms (960 samples)</span></div>
-          <div class="enc-field readonly"><span class="enc-label">Max Packet</span><span class="enc-value">1024 bytes</span></div>
-          <div class="enc-field readonly"><span class="enc-label">Application Mode</span><span class="enc-value">Runtime (see above)</span></div>
-        </div>
-
-        <div style="display:flex;gap:10px;">
+        <div style="display:flex;gap:10px;margin-top:16px;">
           <button type="button" class="btn btn-primary" id="enc-save" style="flex:2;">Save</button>
           <button type="button" class="btn" id="enc-revert" style="flex:1;" title="Discard unsaved changes for this mode">Revert</button>
           <button type="button" class="btn" id="enc-defaults" style="flex:0 0 auto;" title="Load factory defaults for this mode">Load Defaults</button>
         </div>
-        <p class="enc-hint" style="margin-top:14px;">
-          <b>Note:</b> bitrate/VBR/signal changes require backend support on
-          <code>/api/audio/encoding</code>. Complexity changes take effect on
-          the next encoder tick. Application-mode changes need a firmware restart.
-        </p>
       </div>
     </div>
   </div>
@@ -1372,13 +1313,19 @@ static const char EVDCTRL_HTML[] PROGMEM = R"HTML(<!DOCTYPE html>
     var isMuted       = false;
     var isQuietMode   = false;
     var currentTabId  = 'tab-zones';
-    var currentSubTab = 'adv-status';
+    // [subtab-default-is-encoding] Advanced has exactly one panel and it is
+    // marked `active` in the markup, so the tracked sub-tab must say the same.
+    // It used to say 'adv-status' (a panel that no longer exists), which
+    // silently disabled every `currentSubTab === 'adv-encoding'` reload path.
+    var currentSubTab = 'adv-encoding';
     var playbackMode  = 'off';
     var currentSource = 'BT';
     var zonesData     = [];
     var zonesKey      = '';
     var playersData   = [];
     var playersKey    = '';
+    var serversData   = [];
+    var serversKey    = '';
     // [node-latency-map] ip -> latencyMs from /api/stats; painted on the zone
     // chips. Zones re-render only when /api/state changes, so a latency tick
     // repaints the chips itself (see paintNodeLatency).
@@ -1484,15 +1431,15 @@ static const char EVDCTRL_HTML[] PROGMEM = R"HTML(<!DOCTYPE html>
     }
 
     // [quiet-in-action-bar] Quiet and Mute-all are the PC's pill buttons in the
-    // Zones action bar now. Quiet ON is unmistakable: the pill turns green and
-    // its label says so, not just a faint grey tint. The label is swapped in
-    // place (the SVG stays), so the icon does not disappear with it.
+    // Zones action bar now.
+    // [quiet-label-fixed] The label never changes. It used to swap to
+    // "Quiet ON", which shortened/lengthened the pill and shifted the other
+    // three as it toggled. The green `active` fill is the on/off indicator;
+    // the tooltip still spells the state out in words.
     function paintQuietButton() {
       var btn = $('quietAllBtn');
       if (!btn) return;
       btn.classList.toggle('active', !!isQuietMode);
-      var lbl = btn.querySelector('.pill-label');
-      if (lbl) lbl.textContent = isQuietMode ? 'Quiet ON' : 'Quiet';
       btn.setAttribute('aria-pressed', isQuietMode ? 'true' : 'false');
       btn.title = isQuietMode
         ? 'Quiet Mode is ON for every room \u2014 tap to turn it off'
@@ -1739,28 +1686,49 @@ static const char EVDCTRL_HTML[] PROGMEM = R"HTML(<!DOCTYPE html>
       }
     }
 
-    // Bulk mute for all rooms. Mirrors the old master-mute button's
-    // position but changes semantics: instead of touching masterMuted (which
-    // is reserved for the OTA wizard), it flips every zone's `muted` flag.
-    // Clicking when all are muted unmutes all; clicking when any is unmuted
-    // mutes all. Individual room buttons keep working independently, so the
-    // operator can mute-all then selectively unmute specific rooms.
+    // [mute-all-is-per-room] Mute all is not a separate master flag: it
+    // toggles every room's own `muted` flag, so each room's Mute Room button
+    // turns red and any room can be unmuted again on its own. Nothing here
+    // touches masterMuted (reserved for the OTA wizard).
+    //
+    // The paint happens before the round-trip: waiting for the next
+    // /api/state poll made the buttons look dead for a second, which read as
+    // "Mute all does nothing".
     async function muteAllZones() {
       if (isMuted) { toast('Master mute active (OTA)'); return; }
       if (!zonesData.length) return;
       var allMuted = zonesData.every(function(z){ return z.muted; });
       var wantMute = !allMuted;
-      var targets = zonesData.filter(function(z){ return z.muted !== wantMute; });
-      if (!targets.length) { await refreshStatus(); return; }
-      var results = await Promise.all(targets.map(function(z){
+      zonesData.forEach(function(z){ z.muted = wantMute; });
+      paintRoomMutes();
+      paintMuteAllButton();
+      var results = await Promise.all(zonesData.map(function(z){
         return api('/api/zones/config', 'POST', { zoneId: z.id, muted: wantMute }, { silent: true });
       }));
       if (results.some(function(r){ return !r || !r.ok; })) {
         toast('Some rooms could not be updated', 'err');
       }
+      zonesKey = '';           // force a real re-render from the server
       await refreshStatus();
     }
     window.muteAllZones = muteAllZones;
+
+    // Repaints the per-room Mute Room buttons from zonesData without a full
+    // re-render, so a toggle is visible on the next frame. renderZones()
+    // stamps data-zone on every card for this.
+    function paintRoomMutes() {
+      var btns = document.querySelectorAll('#zonesContainer .zone-mute-btn[data-zone]');
+      for (var i = 0; i < btns.length; i++) {
+        var id = btns[i].getAttribute('data-zone');
+        var zone = null;
+        (zonesData || []).forEach(function(z){ if (z.id === id) zone = z; });
+        if (!zone) continue;
+        btns[i].classList.toggle('btn-mute-active', !!zone.muted);
+        btns[i].setAttribute('aria-pressed', zone.muted ? 'true' : 'false');
+        btns[i].setAttribute('aria-label', zone.muted ? 'Unmute this room' : 'Mute this room');
+        btns[i].title = zone.muted ? 'Room is muted - click to unmute' : 'Mute this room';
+      }
+    }
 
     // Paints the bulk-mute button. Reflects EITHER server masterMuted
     // (OTA-driven) OR all-zones-muted, so the icon is honest in both states.
@@ -1779,36 +1747,26 @@ static const char EVDCTRL_HTML[] PROGMEM = R"HTML(<!DOCTYPE html>
     // fed by /api/stats (the same number the old Advanced > Status list
     // showed). The chip is created by renderZones(); a stats tick only
     // rewrites the text so dragging a node does not lose its handle.
+    // [node-chip-line] Latency cell, same thresholds as the PC dashboard:
+    // amber from 80 ms, red from 250 ms, a dash before the node reports.
+    function latClass(ms) { return 'node-lat' + (ms >= 250 ? ' bad' : (ms >= 80 ? ' warn' : '')); }
+    function latencyHtml(ms) {
+      if (typeof ms !== 'number' || ms < 0) return '<span class="node-lat" title="no stats yet">&mdash;</span>';
+      return '<span class="' + latClass(ms) + '" title="reported latency">' + Math.round(ms) + ' ms</span>';
+    }
     function paintNodeLatency() {
-      function paint(el, ms) {
-        if (!el) return;
-        if (typeof ms === 'number' && ms >= 0) {
-          el.textContent = ms + ' ms';
-          el.classList.toggle('warn', ms >= 120);
-        } else {
-          el.textContent = '— ms';
-          el.classList.remove('warn');
-        }
-      }
       var chips = document.querySelectorAll('.node-chip[data-ip]');
       for (var i = 0; i < chips.length; i++) {
-        paint(chips[i].querySelector('.node-lat'),
-              nodeLatency[chips[i].getAttribute('data-ip')]);
-      }
-      // [zone-latency] A room shows the worst latency among its own nodes:
-      // the room is only as tight as its slowest speaker.
-      var badges = document.querySelectorAll('[data-zone-lat]');
-      for (var j = 0; j < badges.length; j++) {
-        var zid = badges[j].getAttribute('data-zone-lat');
-        var worst = null;
-        (zonesData || []).forEach(function(z){
-          if (z.id !== zid) return;
-          (z.nodes || []).forEach(function(n){
-            var ms = nodeLatency[n.ip];
-            if (typeof ms === 'number' && (worst === null || ms > worst)) worst = ms;
-          });
-        });
-        paint(badges[j], worst);
+        var el = chips[i].querySelector('.node-lat');
+        if (!el) continue;
+        var ms = nodeLatency[chips[i].getAttribute('data-ip')];
+        if (typeof ms === 'number' && ms >= 0) {
+          el.textContent = Math.round(ms) + ' ms';
+          el.className = latClass(ms);
+        } else {
+          el.textContent = '\u2014';
+          el.className = 'node-lat';
+        }
       }
     }
     window.paintNodeLatency = paintNodeLatency;
@@ -1912,6 +1870,13 @@ static const char EVDCTRL_HTML[] PROGMEM = R"HTML(<!DOCTYPE html>
       setText('server-title-text', s.serverName || 'Enkelvoud');
       paintSourcePick();
       paintQuietButton();
+
+      // [mute-state-from-zone-flags] Mute all is the per-room flags, so the
+      // bulk button's own state has to come from the zones this call fills
+      // in. Without this the button kept the previous call's state (it was
+      // painted before s.zones was unpacked), and the next click asked the
+      // server for the opposite of what was on screen.
+      paintMuteAllButton();
 
       (function paintLoadPills(){
         // [pills-selector-fix] Removed the '#' prefix. $ is document.getElementById.
@@ -2049,6 +2014,10 @@ static const char EVDCTRL_HTML[] PROGMEM = R"HTML(<!DOCTYPE html>
         var pk = JSON.stringify(s.players);
         if (pk !== playersKey) { playersKey = pk; playersData = s.players; renderDiscovered(); }
       }
+      if (s.servers) {
+        var sk = JSON.stringify([s.role, s.leaderId, s.priority, s.servers]);
+        if (sk !== serversKey) { serversKey = sk; serversData = s.servers; renderServers(s); }
+      }
       paintMuteAllButton();
       syncSourceFromState(s);
       // [eq-pill-truth] Another client may have switched the equalizer on or
@@ -2068,6 +2037,17 @@ static const char EVDCTRL_HTML[] PROGMEM = R"HTML(<!DOCTYPE html>
       var html = '';
       zonesData.forEach(function(zone){
         var safeName = (zone.name || '').replace(/"/g, '&quot;');
+        // [zone-header-controls] name | volume | mute | Del, on one row -
+        // byte-identical to the PC dashboard's room card.
+        var muteBtn =
+          '<button type="button" data-zone="' + zone.id + '" class="btn-glass zone-mute-btn' + (zone.muted ? ' btn-mute-active' : '') + '" ' +
+                  'aria-pressed="' + (zone.muted ? 'true' : 'false') + '" ' +
+                  'aria-label="' + (zone.muted ? 'Unmute this room' : 'Mute this room') + '" ' +
+                  'onclick="toggleZoneMute(\'' + zone.id + '\')" ' +
+                  'title="' + (zone.muted ? 'Room is muted - click to unmute' : 'Mute this room') + '">' +
+            '<svg class="ico-on" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9v6h4l5 4V5L8 9H4z"/><path d="M16.5 8.5a5 5 0 0 1 0 7"/><path d="M19 6a8.5 8.5 0 0 1 0 12"/></svg>' +
+            '<svg class="ico-off" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9v6h4l5 4V5L8 9H4z"/><path d="M17 9l5 6M22 9l-5 6"/></svg>' +
+          '</button>';
         html +=
           '<div class="zone-box" ondragover="allowDrop(event)" ondragleave="removeDropStyle(event)" ondrop="dropNode(event, \'' + zone.id + '\')">' +
             '<div class="zone-header">' +
@@ -2076,22 +2056,16 @@ static const char EVDCTRL_HTML[] PROGMEM = R"HTML(<!DOCTYPE html>
                      'onbeforeinput="if (event.data && /[^A-Za-z0-9]/.test(event.data)) event.preventDefault()" ' +
                      'onchange="updateZoneName(\'' + zone.id + '\', this.value)" ' +
                      (zone.id === 'main' ? 'title="Main room cannot be deleted"' : '') + '>' +
-              '<span class="zone-lat" data-zone-lat="' + zone.id + '" title="Worst reported latency in this room">— ms</span>' +
-              (zone.id !== 'main'
-                ? '<button type="button" class="btn-glass" style="padding:4px 8px;font-size:0.75rem;border-color:var(--danger);color:var(--danger);" onclick="deleteZone(\'' + zone.id + '\')">Del</button>'
-                : '') +
-            '</div>' +
-            '<div class="zone-controls">' +
-              '<div class="zone-row"><span>Room Volume</span><span id="zv-' + zone.id + '">' + zone.volume + '%</span></div>' +
-              '<input type="range" min="0" max="100" value="' + zone.volume + '" ' +
-                     'oninput="zoneVolLive(\'' + zone.id + '\', this.value)" ' +
-                     'onchange="updateZoneVolume(\'' + zone.id + '\', this.value)">' +
-              '<div class="zone-actions">' +
-                '<button type="button" class="btn-glass ' + (zone.muted ? 'btn-mute-active' : '') + '" ' +
-                        'style="padding:5px 12px;font-size:0.78rem;" ' +
-                        'onclick="toggleZoneMute(\'' + zone.id + '\')">' +
-                  (zone.muted ? 'Unmute' : 'Mute Room') +
-                '</button>' +
+              '<div class="zone-hdr-ctl">' +
+                '<input type="range" class="zone-vol" data-zone="' + zone.id + '" min="0" max="100" value="' + zone.volume + '" ' +
+                       'aria-label="Room volume" title="Room volume ' + zone.volume + '%" ' +
+                       'oninput="zoneVolLive(\'' + zone.id + '\', this.value)" ' +
+                       'onchange="updateZoneVolume(\'' + zone.id + '\', this.value)">' +
+                '<span class="zone-vol-val" id="zv-' + zone.id + '">' + zone.volume + '%</span>' +
+                muteBtn +
+                (zone.id !== 'main'
+                  ? '<button type="button" class="btn-glass zone-del-btn" onclick="deleteZone(\'' + zone.id + '\')">Del</button>'
+                  : '') +
               '</div>' +
             '</div>' +
             '<div style="flex-grow:1;min-height:50px;">';
@@ -2107,7 +2081,7 @@ static const char EVDCTRL_HTML[] PROGMEM = R"HTML(<!DOCTYPE html>
     if (nodes.length > 0) {
       nodes.forEach(function(node){
         var safeNodeName = (node.name || 'Node').replace(/"/g, '&quot;');
-        var verTag = node.version ? ' <span style="color:var(--text-muted);font-weight:400;font-size:0.75rem;">v' + String(node.version).replace(/[^0-9A-Za-z._-]/g, '') + '</span>' : '';
+        var verTxt = node.version ? 'v' + String(node.version).replace(/[^0-9A-Za-z._-]/g, '') : '&mdash;';
         var isOffline = (node.known === false);
         var chipClass = isOffline ? 'node-chip offline' : 'node-chip';
         var gearHtml = isOffline
@@ -2126,13 +2100,14 @@ static const char EVDCTRL_HTML[] PROGMEM = R"HTML(<!DOCTYPE html>
           '</div>';
         // [node-latency-chip] The node's own latency sits on its chip; the
         // value comes from /api/stats (see paintNodeLatency).
-        var latVal = nodeLatency[node.ip];
-        var latTxt = (typeof latVal === 'number' && latVal >= 0) ? (latVal + ' ms') : '— ms';
-        var latWarn = (typeof latVal === 'number' && latVal >= 120) ? ' warn' : '';
         html +=
           '<div class="' + chipClass + '" data-ip="' + node.ip + '" draggable="true" ondragstart="dragNode(event, \'' + node.ip + '\')">' +
-            '<div class="node-meta"><strong>' + displayName + verTag + '</strong><span class="node-ip">' + node.ip + '</span></div>' +
-            '<span class="node-lat' + latWarn + '" title="Reported latency to this node">' + latTxt + '</span>' +
+            '<div class="node-meta">' +
+              '<strong>' + displayName + '</strong>' +
+              '<span class="node-sep node-sep-ip">|</span><span class="node-ip">' + node.ip + '</span>' +
+              '<span class="node-sep">|</span>' + latencyHtml(nodeLatency[node.ip]) +
+              '<span class="node-sep">|</span><span class="node-ver">' + verTxt + '</span>' +
+            '</div>' +
             actionsHtml +
           '</div>';
       });
@@ -2157,12 +2132,15 @@ static const char EVDCTRL_HTML[] PROGMEM = R"HTML(<!DOCTYPE html>
       var html = '';
       list.forEach(function(p){
         var name = String(p.name || p.ip).replace(/"/g, '&quot;');
-        var ver = p.version
-          ? ' <span style="color:var(--text-muted);font-weight:400;font-size:0.75rem;">v' + String(p.version).replace(/[^0-9A-Za-z._-]/g, '') + '</span>'
-          : '';
+        var verTxt = p.version ? 'v' + String(p.version).replace(/[^0-9A-Za-z._-]/g, '') : '&mdash;';
         html +=
-          '<div class="node-chip" draggable="true" ondragstart="dragNode(event, \'' + p.ip + '\')" title="Drag into a room to assign">' +
-            '<div class="node-meta"><strong>' + name + ver + '</strong><span class="node-ip">' + p.ip + '</span></div>' +
+          '<div class="node-chip" data-ip="' + p.ip + '" draggable="true" ondragstart="dragNode(event, \'' + p.ip + '\')" title="Drag into a room to assign">' +
+            '<div class="node-meta">' +
+              '<strong>' + name + '</strong>' +
+              '<span class="node-sep node-sep-ip">|</span><span class="node-ip">' + p.ip + '</span>' +
+              '<span class="node-sep">|</span>' + latencyHtml(nodeLatency[p.ip]) +
+              '<span class="node-sep">|</span><span class="node-ver">' + verTxt + '</span>' +
+            '</div>' +
           '</div>';
       });
       container.innerHTML = html;
@@ -2170,9 +2148,65 @@ static const char EVDCTRL_HTML[] PROGMEM = R"HTML(<!DOCTYPE html>
 
     // ====================================================================
     // ====================================================================
-    //  (The Servers card -- role, drag order and the priority box -- was
-    //  removed from Zones on request. Election still runs server-side.)
+    //  Servers - role, priority, drag order (same card as the PC dashboard)
     // ====================================================================
+    function srvEsc(v) {
+      return String(v == null ? '' : v).replace(/[&<>"]/g, function(c){
+        return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c];
+      });
+    }
+    function renderServers(s) {
+      var listEl = $('serverList');
+      if (!listEl) return;
+      var html = '';
+      (serversData || []).forEach(function(sv, idx){
+        var down = (sv.alive === false) && !sv.self;
+        var ip = srvEsc(sv.ip);
+        var ipHtml = down
+          ? '<span class="muted" style="font-size:.78rem;font-variant-numeric:tabular-nums;">' + ip + '</span>'
+          : '<a href="http://' + ip + '/" target="_blank" rel="noopener noreferrer" draggable="false" style="font-size:.78rem;color:var(--accent-primary);text-decoration:none;font-variant-numeric:tabular-nums;">' + ip + '</a>';
+        html +=
+          '<div class="srv-row" draggable="true" data-id="' + srvEsc(sv.id) + '"' +
+          ' ondragstart="srvDragStart(event)" ondragover="srvDragOver(event)"' +
+          ' ondragleave="srvDragLeave(event)" ondrop="srvDrop(event)" ondragend="srvDragEnd(event)"' +
+          ' style="display:flex;align-items:center;gap:10px;padding:8px 10px;border-radius:10px;background:rgba(255,255,255,0.03);border:1px solid rgba(255,255,255,0.08);cursor:grab;' + (down ? 'opacity:.6;' : '') + '">' +
+            '<span class="muted" style="width:16px;text-align:right;">' + (idx + 1) + '</span>' +
+            '<strong style="flex:1 1 auto;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">' + srvEsc(sv.name || sv.id) + '</strong>' +
+            (sv.self ? '<span class="stat-pill" title="this server">this</span>' : '') +
+            (down ? '<span class="stat-pill" style="opacity:.6">down</span>' : '') +
+            ipHtml +
+            (sv.id === s.leaderId ? '<span class="stat-pill" title="cluster leader">leader</span>' : '') +
+          '</div>';
+      });
+      listEl.innerHTML = html || '<p class="muted">no servers</p>';
+    }
+    var srvDragId = null;
+    window.srvDragStart = function(ev) {
+      srvDragId = ev.currentTarget.dataset.id;
+      ev.dataTransfer.effectAllowed = 'move';
+      ev.dataTransfer.setData('text/plain', srvDragId);
+    };
+    window.srvDragOver = function(ev) { ev.preventDefault(); ev.currentTarget.style.borderColor = 'var(--accent-primary)'; };
+    window.srvDragLeave = function(ev) { ev.currentTarget.style.borderColor = 'rgba(255,255,255,0.08)'; };
+    window.srvDragEnd = function(ev) { ev.currentTarget.style.borderColor = 'rgba(255,255,255,0.08)'; };
+    window.srvDrop = function(ev) {
+      ev.preventDefault();
+      ev.currentTarget.style.borderColor = 'rgba(255,255,255,0.08)';
+      var targetId = ev.currentTarget.dataset.id;
+      var srcId = srvDragId || ev.dataTransfer.getData('text/plain');
+      if (!srcId || srcId === targetId) return;
+      var order = (serversData || []).map(function(x){ return x.id; });
+      var from = order.indexOf(srcId), to = order.indexOf(targetId);
+      if (from < 0 || to < 0) return;
+      order.splice(from, 1);
+      order.splice(to, 0, srcId);
+      var st = $('srv-state');
+      if (st) st.textContent = 'applying\u2026';
+      api('/api/servers/order', 'POST', { order: order }).then(function(r){
+        if (st) st.textContent = (r && r.ok) ? 'order applied' : 'apply failed';
+        refreshStatus();
+      });
+    };
     window.zoneVolLive = function(id, v) { var el = $('zv-' + id); if (el) el.textContent = v + '%'; };
     window.dragNode = function(ev, ip) { ev.dataTransfer.setData('text/plain', ip); };
     window.allowDrop = function(ev) { ev.preventDefault(); ev.currentTarget.classList.add('drag-over'); };
@@ -2214,7 +2248,12 @@ static const char EVDCTRL_HTML[] PROGMEM = R"HTML(<!DOCTYPE html>
     window.toggleZoneMute = async function(zoneId) {
       var z = zonesData.find(function(x){ return x.id === zoneId; });
       if (!z) return;
-      await api('/api/zones/config', 'POST', { zoneId: zoneId, muted: !z.muted });
+      z.muted = !z.muted;
+      paintRoomMutes();
+      paintMuteAllButton();
+      var r = await api('/api/zones/config', 'POST', { zoneId: zoneId, muted: z.muted }, { silent: true });
+      if (!r || !r.ok) toast('Room mute not accepted by server', 'err');
+      zonesKey = '';
       refreshStatus();
     };
 
@@ -2448,101 +2487,49 @@ static const char EVDCTRL_HTML[] PROGMEM = R"HTML(<!DOCTYPE html>
       // [opus-sample-rate] Effective (pending or current) sample rate, in Hz.
       sampleRate:    48000,
       fields: {
-        complexity:    { value: 8,       locked: false },
-        vbr:           { value: true,    locked: false },
-        vbrConstraint: { value: true,    locked: false },
-        signal:        { value: 'music', locked: false },
-        application:   { value: 'audio', locked: false }
+        complexity:    { value: 4   },
+        vbr:           { value: true },
+        vbrConstraint: { value: true },
+        signal:        { value: 'music' },
+        application:   { value: 'audio' }
       }
     };
 
-    // [complexity-manual]
-    // Complexity is NOT derived from the bitrate any more. It used to be
-    // recomputed here (kbps<48 -> 5, <80 -> 7, <128 -> 8, else 10) and pushed
-    // over whatever the operator had chosen, so a value that was set by hand
-    // silently slid back down as soon as the bitrate slider moved. Complexity
-    // now only changes when its own field changes: by the operator, or by a
-    // preset loaded from the server.
-    function computeSuggestions(kbps) {
-      return {
-        vbr:           true,
-        vbrConstraint: true,
-        signal:        'music',
-        application:   'audio'
-      };
-    }
-
-    function formatEncValue(field, val) {
-      if (field === 'vbr' || field === 'vbrConstraint') return val ? 'On' : 'Off';
-      if (field === 'signal') return val.charAt(0).toUpperCase() + val.slice(1);
-      if (field === 'application') return val === 'lowdelay' ? 'Low Delay' : val.charAt(0).toUpperCase() + val.slice(1);
-      return String(val);
-    }
-
+    // [enc-always-editable] Every field is a live control: there is no lock
+    // state and no suggestion pass that silently rewrites what was typed.
+    // This is the PC dashboard's model, and the reason the panel has no lock
+    // buttons any more - the two dashboards now behave and look the same.
     function renderEncFields() {
       var bitrateEl = $('enc-bitrate');
       var bitrateVal = $('enc-bitrate-val');
-      if (bitrateEl && bitrateEl.value !== String(encState.targetBitrate)) bitrateEl.value = encState.targetBitrate;
+      if (bitrateEl && document.activeElement !== bitrateEl && bitrateEl.value !== String(encState.targetBitrate)) bitrateEl.value = encState.targetBitrate;
       if (bitrateVal) bitrateVal.textContent = encState.targetBitrate + ' kbps';
 
-      // [audio-buffer-per-mode] Sync the Target Buffer Latency slider from
-      // encState.bufferMs. Without this, loadEncoderSettings() populated
-      // encState.bufferMs but the slider stayed on its previous value, so
-      // the user could not see the buffer the Save button would persist.
+      // [audio-buffer-per-mode] Sync the buffer slider from encState.bufferMs.
       var bufEl  = $('buffer-latency');
       var bufVal = $('buffer-latency-val');
       if (bufEl  && document.activeElement !== bufEl) bufEl.value = encState.bufferMs;
       if (bufVal) bufVal.textContent = encState.bufferMs + ' ms';
 
-      // [opus-sample-rate] Sync the select + the readonly Transport display.
+      // [opus-sample-rate] Sync the sample-rate dropdown.
       var srSel = $('enc-sampleRate-in');
       if (srSel && document.activeElement !== srSel) {
         var srStr = String(encState.sampleRate);
         if (srSel.value !== srStr) srSel.value = srStr;
       }
-      var srReadonly = $('enc-opus-rate');
-      if (srReadonly) {
-        srReadonly.textContent = (encState.sampleRate).toLocaleString() + ' Hz';
-      }
 
       for (var field in encState.fields) {
         if (!encState.fields.hasOwnProperty(field)) continue;
         var st = encState.fields[field];
-        var valEl = $('enc-' + field + '-val');
         var inEl = $('enc-' + field + '-in');
-        var lockEl = $('enc-' + field + '-lock');
-        var fieldEl = document.querySelector('.enc-field[data-field="' + field + '"]');
-        if (valEl) valEl.textContent = formatEncValue(field, st.value);
-        if (inEl) {
-          if (inEl.tagName === 'SELECT') inEl.value = (field === 'vbr' || field === 'vbrConstraint') ? (st.value ? '1' : '0') : String(st.value);
-          else inEl.value = String(st.value);
+        if (!inEl) continue;
+        if (inEl.tagName === 'SELECT') {
+          inEl.value = (field === 'vbr' || field === 'vbrConstraint') ? (st.value ? '1' : '0') : String(st.value);
+        } else if (document.activeElement !== inEl) {
+          // Never overwrite a field the operator is typing into.
+          inEl.value = String(st.value);
         }
-        if (lockEl) lockEl.classList.toggle('locked', st.locked);
-        if (fieldEl) { fieldEl.classList.toggle('manual', st.locked); fieldEl.classList.toggle('auto', !st.locked); }
       }
-    }
-
-    function refreshEncSuggestions() {
-      var sugg = computeSuggestions(encState.targetBitrate);
-      for (var field in encState.fields) {
-        if (!encState.fields.hasOwnProperty(field)) continue;
-        // [complexity-manual] computeSuggestions() no longer returns a
-        // complexity, so this guard is what stops `undefined` being written
-        // into the field if the map ever gains a key again.
-        if (!(field in sugg)) continue;
-        if (!encState.fields[field].locked) encState.fields[field].value = sugg[field];
-      }
-      renderEncFields();
-    }
-
-    function toggleEncLock(field) {
-      if (!encState.fields[field]) return;
-      encState.fields[field].locked = !encState.fields[field].locked;
-      if (!encState.fields[field].locked) {
-        var sugg = computeSuggestions(encState.targetBitrate);
-        if (field in sugg) encState.fields[field].value = sugg[field];
-      }
-      renderEncFields();
     }
 
     function loadEncoderSettings() {
@@ -2602,7 +2589,6 @@ static const char EVDCTRL_HTML[] PROGMEM = R"HTML(<!DOCTYPE html>
       // [opus-sample-rate] Prefer the server's value; fall back to 48 kHz
       // if missing (older server build).
       if (typeof j.sampleRate === 'number') encState.sampleRate = j.sampleRate;
-      for (var f in encState.fields) if (encState.fields.hasOwnProperty(f)) encState.fields[f].locked = true;
       renderEncFields();
     }
     function encSendRealtime() {
@@ -2655,20 +2641,27 @@ static const char EVDCTRL_HTML[] PROGMEM = R"HTML(<!DOCTYPE html>
         renderEncFields();
         encSendRealtime();
       });
+      // [audio-buffer-live] The buffer slider posts the same way the bitrate
+      // one does; without this the range moved but nothing was applied.
+      var bufEl = $('buffer-latency');
+      if (bufEl) bufEl.addEventListener('input', function(){
+        encState.bufferMs = parseInt(bufEl.value, 10) || 150;
+        renderEncFields();
+        encSendRealtime();
+      });
       for (var field in encState.fields) {
         if (!encState.fields.hasOwnProperty(field)) continue;
         (function(f){
-          // [complexity-manual] The complexity field has no lock button any
-          // more; this is null for it and the handler is simply not attached.
-          var lockEl = $('enc-' + f + '-lock');
-          if (lockEl) lockEl.addEventListener('click', function(){ toggleEncLock(f); encSendRealtime(); });
           var inEl = $('enc-' + f + '-in');
           if (inEl) inEl.addEventListener('change', function(){
             var v = inEl.value;
             if (f === 'vbr' || f === 'vbrConstraint') v = (v === '1');
-            else if (f === 'complexity') v = parseInt(v, 10) || 8;
+            else if (f === 'complexity') {
+              var c = parseInt(v, 10);
+              if (isNaN(c)) c = 4;
+              v = Math.max(0, Math.min(10, c));
+            }
             encState.fields[f].value = v;
-            encState.fields[f].locked = true;
             renderEncFields();
             encSendRealtime();
           });
@@ -2689,6 +2682,10 @@ static const char EVDCTRL_HTML[] PROGMEM = R"HTML(<!DOCTYPE html>
       var revBtn  = $('enc-revert');   if (revBtn)  revBtn.addEventListener('click', encRevert);
       var defBtn  = $('enc-defaults'); if (defBtn)  defBtn.addEventListener('click', encDefaults);
       renderEncFields();
+      // [enc-load-at-boot] Advanced has one panel and it is already visible,
+      // so nothing ever calls openSubTab('adv-encoding') on a normal visit.
+      // Pull the live settings once, here, at page load.
+      loadEncoderSettings();
     })();
 
     // ====================================================================
@@ -3851,19 +3848,31 @@ static const char EVDCTRL_HTML[] PROGMEM = R"HTML(<!DOCTYPE html>
     })();
 
     // ====================================================================
-    //  Zones action bar: bind the pills directly
+    //  EQ pill
     // ====================================================================
-    // They also carry onclick= in the markup; the attribute covers the case
-    // where this block is the thing that is missing, and window[fn] guards
-    // the case where the handler is.
+    // [eq-pill-binding] The pill keeps the PC dashboard's markup, which has
+    // no onclick= on it, so the handler is attached here. Add Room, Quiet and
+    // Mute all keep their inline onclick= and must NOT be bound again (see
+    // [action-bar-single-binding] below).
     (function(){
-      var map = { quietAllBtn: 'toggleQuietMode', muteAllBtn: 'muteAllZones', eqBtn: 'openEqPanel' };
-      Object.keys(map).forEach(function(id){
-        var el = $(id), fn = window[map[id]];
-        if (!el || typeof fn !== 'function') return;
-        el.addEventListener('click', function(){ fn(); });
-      });
+      var btn = $('eqBtn');
+      if (btn) btn.addEventListener('click', function(){ window.openEqPanel(); });
     })();
+
+    // ====================================================================
+    //  Zones action bar: DO NOT re-bind the pills here
+    // ====================================================================
+    // [action-bar-single-binding] Add Room, EQ, Quiet and Mute all carry an
+    // onclick= in the markup, and the [pill-tap-fallback] block below fires
+    // el.click() on a phone tap, so every pill already has exactly one
+    // handler. An earlier block here ALSO did el.addEventListener('click',
+    // fn), which made one click run the handler twice. For the two toggles
+    // that cancelled out:
+    //   Mute all -> zonesData says muted, so the 2nd call saw "all muted"
+    //               and sent muted:false again -> 4 POSTs, net unmuted;
+    //   Quiet    -> quietMode:true then quietMode:false -> never turns on.
+    // EQ survived only because re-opening an open panel is idempotent, which
+    // is why it looked like the only working pill. Keep one binding.
 
     // ====================================================================
     //  [pill-tap-fallback] Zones action bar (Add Room / EQ / Quiet / Mute all)

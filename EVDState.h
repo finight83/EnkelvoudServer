@@ -244,7 +244,11 @@ Preferences    preferences;
 //    g_pendingComplexity   - -1 means no change pending, otherwise the
 //                            absolute complexity value to install.
 // ---------------------------------------------------------------------------
-volatile int currentOpusComplexity = 8;
+// [complexity-default-4] Matches the factory preset in g_modeSettings below
+// and the dashboard's markup default. 4 keeps the encoder on its cheap
+// path (no CELT full-band search) on the ESP32-S3 audio task; a fresh boot
+// before loadWiFiSettings() runs must not report a different number.
+volatile int currentOpusComplexity = 4;
 volatile int g_pendingComplexity   = -1;
 
 // ---- Runtime encoder settings (via /api/audio/encoding) --------------------

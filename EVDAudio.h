@@ -1057,6 +1057,15 @@ inline void audioReadTask(void *param) {
 // filters, master+pot volume. Produces a fully ready PCM frame every
 // g_opusFrameSamples and hands it to audioEncodeTask via encodeQueue.
 // Does NOT touch opusEncoder.
+// [mute-unmute-fade-server] State for the 2 s unmute ramp applied in
+// audioProcessingTask (see there). Only a handler's explicit unmute arms it;
+// the volume slider never does (see [mute-unmute-fade-zone-only] there).
+static bool  g_unmuteFadeArmed  = false;
+static float g_unmuteFadeGain   = 1.0f;
+// One step per 20 ms frame: 100 steps for 2 s. A frame-size change only
+// stretches the ramp slightly; it never breaks it.
+static float g_unmuteFadeStep   = 1.0f / 100.0f;
+
 inline void audioProcessingTask(void *param) {
   (void)param;
   LOGI("audioProcessingTask started on core %d", xPortGetCoreID());
@@ -1301,11 +1310,38 @@ inline void audioProcessingTask(void *param) {
         applyQuietDynamics(pendingBuf, g_opusFrameSamples);
       }
 
+      // [mute-unmute-fade-server]
+      // A room unmute is heard as a pop because the gain went 0 -> full in one
+      // frame: the node's own mute is a hard gate, so the moment the server
+      // says "unmuted" the next frame arrives at full amplitude. Ramp the
+      // master gain back in over FADE_UNMUTE_SECS (2 s) whenever the server's
+      // mute state (masterMuted, which is what "Mute all" writes on this
+      // build) goes 1 -> 0. Per-room mute is applied by the node, so the node
+      // has the matching ramp - both sides must fade, whichever one muted.
+      // [mute-unmute-fade-zone-only] Only an explicit unmute (the Mute button,
+      // which arms the flag) starts the ramp. The old state-edge test also
+      // fired whenever a volume write cleared masterMuted, so dragging the
+      // volume slider faded the stream back in from silence over and over.
+      if (g_unmuteFadeArmed) {
+        g_unmuteFadeArmed = false;
+        g_unmuteFadeGain  = 0.0f;
+      }
+
       uint8_t effectiveVolume =
           (uint8_t)(((uint16_t)masterVolume * potVolume) / 100);
       if (effectiveVolume < 100) {
         for (uint32_t i = 0; i < g_opusFrameSamples * CHANNELS; ++i)
           pendingBuf[i] = (int16_t)((int32_t)pendingBuf[i] * effectiveVolume / 100);
+      }
+
+      // Applied after the volume scale, so the ramp is against the final gain.
+      if (g_unmuteFadeGain < 1.0f) {
+        for (uint32_t i = 0; i < g_opusFrameSamples * CHANNELS; ++i)
+          pendingBuf[i] = (int16_t)((int32_t)pendingBuf[i] * g_unmuteFadeGain);
+        // One step per frame keeps the loop tight: the ramp length is measured
+        // in frames, not samples (a 20 ms frame at 2 s = 100 steps).
+        g_unmuteFadeGain += g_unmuteFadeStep;
+        if (g_unmuteFadeGain > 1.0f) g_unmuteFadeGain = 1.0f;
       }
 
       EncodeFrame ef;

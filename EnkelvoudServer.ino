@@ -1,7 +1,56 @@
 // ---- Versioning ------------------------------------------------------------
 // Always update this field with latest patch updates
 #ifndef EVD_FW_VERSION
-#define EVD_FW_VERSION "3.9.5.1"
+#define EVD_FW_VERSION "3.9.6.6"   // Advanced + Zones match the PC dashboard
+// 3.9.6.6: [dashboard-pc-parity] Advanced and Zones now look like the PC
+//          dashboard (EnkelvoudPC/web/dashboard.html), which is the design
+//          reference for both servers.
+//          Advanced: the five stacked cards (Mode / Target Quality / Target
+//          Buffer Latency / Opus Sample Rate / Transport-Buffer), their hints
+//          and the per-field lock buttons are gone. It is one flat list -
+//          Mode, Target Bitrate, Buffer, Complexity, VBR, VBR constraint,
+//          Signal, Application, Decoder rate - over Save / Revert / Load
+//          Defaults, and every row is a live control like on the PC. The
+//          Transport-Buffer diagnostics card was dropped with it.
+//          Zones: rooms use the PC card - name | volume slider | % | mute
+//          icon | Del on one header row, node chips below - instead of the
+//          stacked "Room Volume" row and "Mute Room" pill. The action bar is
+//          the PC's four plain pills, and the servers card shows the
+//          this/leader markers.
+//          Dashboard gzip 52606 bytes.
+// 3.9.6.5: [quiet-label-fixed] The Quiet pill no longer renames itself to
+//          "Quiet ON". The longer label widened the pill and shifted Add Room,
+//          EQ and Mute all sideways on every toggle. The label is now always
+//          "Quiet": the green active fill is the on/off indicator and the
+//          tooltip still reads "Quiet Mode is ON for every room". Dashboard
+//          gzip 54498 bytes.
+// 3.9.6.4: [action-bar-single-binding] The Zones action-bar pills were bound
+//          twice - the inline onclick= in the markup plus an
+//          addEventListener('click') in the same script - so one tap ran each
+//          handler twice and the two toggles cancelled themselves out:
+//          Mute all sent muted:true then muted:false (4 POSTs, every room back
+//          on) and Quiet sent quietMode:true then false, so neither ever
+//          changed anything. EQ was the only pill that looked alive because
+//          re-opening an open panel is idempotent. Now one binding: Mute all
+//          sets every room's own muted flag, so any room can be unmuted
+//          afterwards and the rest stay muted; Quiet posts once and stays on.
+//          Analyze loses nav-btn-primary so it reads as a menu button instead
+//          of the selected tab. Dashboard gzip 54512 bytes.
+// 3.9.6.3: [complexity-editable] Advanced > Encoding never pulled the stored
+//          preset at page load: it has one panel, already marked active, and
+//          no sub-tab button survives to call openSubTab('adv-encoding'), so
+//          loadEncoderSettings() never ran. Every field therefore showed the
+//          hardcoded markup values, and Complexity - the one field with no
+//          lock button - stayed in its read-only `auto` look with the number
+//          input hidden, so it could not be edited at all. The form now loads
+//          once at boot, complexity is pinned manual so it is always a number
+//          box, and a re-render no longer overwrites a field being typed in.
+//          Factory default complexity is 4 for every mode (was 8 in the
+//          dashboard markup and in currentOpusComplexity; the per-mode NVS
+//          presets already used 4). Dashboard gzip 54243 bytes.
+// 3.9.6.2: [server-name-save] Persist server_name immediately to NVS in
+//          handleApiConfig, preventing settings loss on reboot.
+// 3.9.6.1: unmute fade only, volume path untouched
 // 3.9.5.1: [eq-presets + phone action bar] The EQ panel gains a Preset
 //          dropdown - Custom, Flat, Pop, Rock, Jazz, Classical, EDM, Vocal -
 //          with the same eight curves on the PC dashboard. Picking one loads
