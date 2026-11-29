@@ -1243,7 +1243,7 @@ static void handleOtaApply(AsyncWebServerRequest *request, uint8_t *data,
       otaPauseAudio = false;
     }
     vTaskDelete(nullptr);
-  }, "otaJob", OTA_JOB_STACK, job, 2, nullptr, 0);
+  }, "otaJob", OTA_JOB_STACK, job, 2, nullptr, 1);
 
   if (otaRc != pdPASS) {
     // Task never ran - unwind everything so the pipeline resumes, and

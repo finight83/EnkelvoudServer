@@ -44,6 +44,14 @@
 #ifndef EVD_LINK_UART
 #define EVD_LINK_UART UART_NUM_1
 #endif
+
+// [link-core] Which core owns the link tasks. Defaults to core 1 (the "work"
+// core on the transport board); the coder board overrides it before including
+// this header so its link tasks sit on core 0 with the rest of its non-Opus
+// work.
+#ifndef EVD_LINK_CORE
+#define EVD_LINK_CORE 1
+#endif
 #include <driver/gpio.h>
 #include <freertos/FreeRTOS.h>
 #include <freertos/queue.h>
@@ -352,8 +360,8 @@ inline bool evdLinkBegin(uint8_t rxPin, uint8_t txPin, EvdLinkRxHandler handler,
   g_evdLink.started = true;
 
   if (xTaskCreatePinnedToCore(evdLinkTxTask, "linkTx", 5120, nullptr,
-                              txPriority, nullptr, 1) != pdPASS) return false;
+                              txPriority, nullptr, EVD_LINK_CORE) != pdPASS) return false;
   if (xTaskCreatePinnedToCore(evdLinkRxTask, "linkRx", 8192, nullptr,
-                              rxPriority, nullptr, 1) != pdPASS) return false;
+                              rxPriority, nullptr, EVD_LINK_CORE) != pdPASS) return false;
   return true;
 }

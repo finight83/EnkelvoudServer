@@ -410,7 +410,7 @@ inline void dlnaStartFetch() {
   // audioProc is sized to absorb exactly this kind of jitter.
   BaseType_t rc = xTaskCreatePinnedToCore(
       dlnaFetchTaskFn, "dlnaFetch", 6144, nullptr, 2,
-      &dlnaFetchTaskHandle, 0);
+      &dlnaFetchTaskHandle, 1);
   if (rc != pdPASS) {
     LOGE("DLNA: failed to start fetch task (rc=%d)", (int)rc);
     dlnaFetchTaskHandle = nullptr;
@@ -958,7 +958,7 @@ inline bool dlnaStartSsdp() {
   }
   BaseType_t rc = xTaskCreatePinnedToCore(
       dlnaSsdpTaskFn, "dlnaSsdp", 3072, nullptr, 2,
-      &dlnaSsdpTaskHandle, 0);
+      &dlnaSsdpTaskHandle, 1);
   if (rc != pdPASS) {
     LOGE("DLNA: failed to start SSDP task (rc=%d)", (int)rc);
     dlnaSsdpUdp.stop();

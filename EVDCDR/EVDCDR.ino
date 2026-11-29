@@ -45,9 +45,11 @@
 #include <driver/i2s.h>
 #include "opus.h"
 
-// No USB Audio Class on the coder board: the UAC device stays on the CTR,
-// which forwards its PCM over the link.
-#define EVD_HAS_USB_DEVICE_LIB 0
+// [usb-on-cdr] The USB Audio Class device now lives here: the CTR has no USB
+// capture at all, so a host playing to "USB Speaker mode" is recorded by this
+// board directly (no PCM hop over the link). The USB port is the board's
+// second USB-C connector (GPIO19/20); the console stays on the CH343 UART.
+#define EVD_HAS_USB_DEVICE_LIB 1
 
 // ============================================================================
 //  Config (mirrors EnkelvoudServer's constants so the copied headers compile)
@@ -239,6 +241,8 @@ QueueHandle_t linkPcmQueue = nullptr;
 #include "EVDState.h"
 #include "EVDHelpers.h"
 #include "EVDEq.h"
+#include "EVDUsb.h"     // [usb-on-cdr] UAC device lives on this board now
+#define EVD_LINK_CORE 0   // [core-map-cdr] link tasks with the rest of the non-Opus work
 #include "EVDLink.h"
 #include "EVDFwUpd.h"   // OTA image received over the link
 
@@ -332,10 +336,19 @@ inline void cdrSendAudio(const OpusPacket &pkt) {
   const int n = pkt.len > 0 ? pkt.len : 0;
   if (n > (int)(EVD_LINK_MAX_PAYLOAD - 4)) return;
   memcpy(buf + 4, pkt.data, (size_t)n);
+  // [audio-dup-send] This harness loses ~14 % of CDR->CTR frames to CRC, and a
+  // lost audio frame is a 20 ms hole the player skips silently (its UDP seq is
+  // assigned on arrival, so no gap is ever flagged). Sending each frame twice
+  // costs ~25 KB/s on a direction that carries 375 KB/s and turns 14 % loss
+  // into ~2 % (0.14^2). The CTR drops the second copy by capture timestamp.
+  // 3 copies: with ~14 % per-copy loss, all three failing is ~0.3 %, i.e. a
+  // dropout every ~7 s instead of every second. ~75 KB/s on a 375 KB/s link.
   if (evdLinkSend(EVD_LINK_T_AUDIO, buf, (uint16_t)(n + 4))) {
     g_cdrFramesSent++;
     g_cdrStreaming = true;
   }
+  evdLinkSend(EVD_LINK_T_AUDIO, buf, (uint16_t)(n + 4));
+  evdLinkSend(EVD_LINK_T_AUDIO, buf, (uint16_t)(n + 4));
 }
 
 // ============================================================================
@@ -376,6 +389,11 @@ inline void cdrApplyControl(const char *js) {
   }
   if ((v = cdrJsonInt(js, "vb", -1)) >= 0) g_newVbr = v ? 1 : 0;
   if ((v = cdrJsonInt(js, "vc", -1)) >= 0) g_newVbrConstraint = v ? 1 : 0;
+  // [src-switch-cdr] The CTR owns source selection; mirror it so this board
+  // reads I2S (BT/AUX), its own USB device, or the link PCM accordingly.
+  if ((v = cdrJsonInt(js, "src", -1)) >= 0) {
+    if (v >= 0 && v <= 2) serverInputSource = (ServerInputSource)v;
+  }
   if ((v = cdrJsonInt(js, "qm", -1)) >= 0) {
     const bool want = v != 0;
     if (want != quietModeEnabled) {
@@ -665,6 +683,12 @@ void setup() {
   // [cdr-link-first] Bring the link up before the audio tasks: a CTR that is
   // already running gets its CTRL frame in, and the first encoded frames have
   // somewhere to go.
+  // [usb-on-cdr] Bring the UAC device up on core 0 with the rest of the
+  // coder board's non-Opus work. Failure is not fatal: BT/I2S keeps working.
+  initUsbLifecycle();
+  if (startServerUsbAudio()) LOGI("USB audio device started (host playback)");
+  else LOGW("USB audio device unavailable: %s", usbLastError());
+
   cdrFwInit();                 // OTA writer task (firmware arrives over the link)
   if (!evdLinkBegin(pinLinkRx, pinLinkTx, cdrLinkRx, 6, 5)) {
     LOGE("link: begin failed (no TX queue / task)");
@@ -688,7 +712,7 @@ void setup() {
   eqInit();
   setup_i2s_in();
 
-  xTaskCreatePinnedToCore(audioReadTask,       "audioRead",  4096,  nullptr, 6, nullptr, 1);
+  xTaskCreatePinnedToCore(audioReadTask,       "audioRead",  4096,  nullptr, 6, nullptr, 0);
   xTaskCreatePinnedToCore(audioProcessingTask, "audioProc",  8192,  nullptr, 2, nullptr, 0);
 
   // [cdr-encode-stack-pinned] Same trap the merged firmware documents in
@@ -715,11 +739,28 @@ void setup() {
     // room for the alloca chain; the [STAT] line reports the high-water mark
     // so it can be trimmed with evidence instead of guesswork.
     static const size_t kEncStackBytes = 65536;          // 64 KB, real bytes
+    // [enc-stack-placement] 1 = PSRAM, 0 = internal DRAM. Internal is the
+    // proven configuration (a PSRAM stack is not canary-checked by the port,
+    // and libopus overran it at 24-32 KB). Left switchable so the cost of
+    // PSRAM can be measured rather than guessed: PSRAM reads are ~4x slower,
+    // so this is the experiment, not the default.
+// Measured 2026-11-29 (48 kHz stereo, 192 kbps, complexity 4):
+//   INTERNAL DRAM : encode 8.1 ms/frame, core 1 ~41 %
+//   PSRAM         : encode 9.5 ms/frame, core 1 ~48 %   (stable, no overflow)
+// PSRAM costs ~16 % of encode time, so internal stays the default. Set to 1
+// to trade speed for ~64 KB of internal DRAM.
+#ifndef CDR_ENC_STACK_PSRAM
+#define CDR_ENC_STACK_PSRAM 0
+#endif
     static StaticTask_t s_encodeTcb;
     static StackType_t *s_encodeStack = nullptr;
     if (s_encodeStack == nullptr) {
-      s_encodeStack = (StackType_t *)heap_caps_malloc(
-          kEncStackBytes, MALLOC_CAP_INTERNAL | MALLOC_CAP_8BIT);
+      const uint32_t caps = CDR_ENC_STACK_PSRAM
+                              ? (MALLOC_CAP_SPIRAM | MALLOC_CAP_8BIT)
+                              : (MALLOC_CAP_INTERNAL | MALLOC_CAP_8BIT);
+      s_encodeStack = (StackType_t *)heap_caps_malloc(kEncStackBytes, caps);
+      LOGW("encode stack: %u B from %s", (unsigned)kEncStackBytes,
+           CDR_ENC_STACK_PSRAM ? "PSRAM" : "INTERNAL DRAM");
     }
     if (s_encodeStack != nullptr) {
       TaskHandle_t h = xTaskCreateStaticPinnedToCore(

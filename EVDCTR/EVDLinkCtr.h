@@ -70,6 +70,10 @@ static LinkHealth g_linkH;
 static bool    g_linkSelfTestOk = false;
 
 // [link-fw-ota] Firmware-update ACK state reported by the coder board.
+// [audio-dup-send] Capture timestamp of the last accepted audio frame, used to
+// drop the duplicate copy the CDR sends over the lossy wire.
+static uint32_t g_lastAudioCapMs = 0;
+
 static volatile uint32_t g_fwAckOffset = 0;   // written to flash
 static volatile uint32_t g_fwExpected  = 0;   // accepted into the queue
 static volatile uint8_t  g_fwAckStatus = 0xFF;
@@ -128,11 +132,13 @@ inline void linkBuildCtrlJson(char *out, size_t n) {
 
   snprintf(out, n,
            "{\"mv\":%d,\"cx\":%d,\"br\":%ld,\"vb\":%d,\"vc\":%d,"
-           "\"sg\":\"%s\",\"ap\":\"%s\",\"sr\":%u,\"qm\":%d,\"qe\":%d,\"g\":[%s]}",
+           "\"sg\":\"%s\",\"ap\":\"%s\",\"sr\":%u,\"qm\":%d,\"qe\":%d,"
+           "\"src\":%d,\"g\":[%s]}",
            (int)masterVolume, cx, (long)g_newBitrate,
            (int)g_newVbr, (int)g_newVbrConstraint,
            sg, ap, (unsigned)g_opusSampleRate,
-           quietModeEnabled ? 1 : 0, gEq.enabled ? 1 : 0, gains);
+           quietModeEnabled ? 1 : 0, gEq.enabled ? 1 : 0,
+           (int)serverInputSource, gains);
 }
 
 inline void linkSendCtrlNow() {
@@ -206,6 +212,10 @@ inline void ctrLinkRx(uint8_t type, const uint8_t *payload, uint16_t len, uint32
     pkt.rx_ms = millis();
     const uint32_t cdrStamp = (uint32_t)payload[0] | ((uint32_t)payload[1] << 8) |
                               ((uint32_t)payload[2] << 16) | ((uint32_t)payload[3] << 24);
+    // [audio-dup-send] Second copy of a frame we already took: ignore it
+    // BEFORE the clock bridge so the offset is not trained twice per frame.
+    if (cdrStamp == g_lastAudioCapMs) return;
+    g_lastAudioCapMs = cdrStamp;
     // [cdr-clock-bridge] Put the stamp on THIS board's clock before it becomes
     // the UDP header timestamp the players schedule against.
     pkt.captured_ms = ctrBridgeCdrStamp(cdrStamp, pkt.rx_ms);
@@ -431,7 +441,7 @@ inline void setup_link_queues_and_tasks() {
   // setup_queues_and_tasks(); it is the *only* consumer of opusQueue, so it
   // has to be started here or nothing would ever leave the box.
   BaseType_t rc = xTaskCreatePinnedToCore(udpSendTask, "udpSend", 8192, nullptr,
-                                          3, nullptr, 0);
+                                          3, nullptr, 1);
   if (rc != pdPASS) LOGE("FAILED to create udpSendTask (rc=%d)", (int)rc);
 
   xTaskCreatePinnedToCore(ctrLinkCfgTask,    "linkCfg",   4096, nullptr, 3, nullptr, 1);

@@ -152,7 +152,7 @@ inline void cdrFwInit() {
   g_fwQueue = xQueueCreate(32, sizeof(FwMsg));
   if (!g_fwQueue) { LOGE("fw: queue create failed"); return; }
   // 8 KB stack, core 1 next to the link tasks.
-  xTaskCreatePinnedToCore(cdrFwWriterTask, "fwWriter", 8192, nullptr, 3, &g_fwTask, 1);
+  xTaskCreatePinnedToCore(cdrFwWriterTask, "fwWriter", 8192, nullptr, 3, &g_fwTask, 0);
 }
 
 inline void cdrFwHandle(uint8_t sub, const uint8_t *p, uint16_t n) {
