@@ -117,6 +117,13 @@ static const int pinVolumePot = 7;
 //
 // J3 top-to-bottom is: GND, TX(U0TXD), RX(U0RXD), 1, 2, 42, 41, 40, ...
 // so the three link holes are the 4th, 5th and 6th from the antenna end.
+// How many times each audio frame is written to the link. 1 = normal. >1 only
+// makes sense on a known-bad wire: it costs that many times the link bandwidth
+// and competes with the OTA path.
+#ifndef EVD_AUDIO_COPIES
+#define EVD_AUDIO_COPIES 1
+#endif
+
 #ifndef EVD_CDR_HARNESS_J3
 #define EVD_CDR_HARNESS_J3 1
 #endif
@@ -375,11 +382,15 @@ inline void cdrSendAudio(const OpusPacket &pkt) {
   const int n = pkt.len > 0 ? pkt.len : 0;
   if (n > (int)(EVD_LINK_MAX_PAYLOAD - 8)) return;
   memcpy(buf + 8, pkt.data, (size_t)n);
-  // Three copies: with ~14 % per-copy loss, all three failing is ~0.3 %, i.e.
-  // a dropout every ~7 s instead of every second. ~75 KB/s on a 375 KB/s link.
-  const bool sent = evdLinkSend(EVD_LINK_T_AUDIO, buf, (uint16_t)(n + 8));
-  evdLinkSend(EVD_LINK_T_AUDIO, buf, (uint16_t)(n + 8));
-  evdLinkSend(EVD_LINK_T_AUDIO, buf, (uint16_t)(n + 8));
+  // [audio-copies] The duplicate send existed only to paper over the faulty
+  // CDR->CTR wire. The soldered J3 harness measures ~0.2 % per-copy CRC, and a
+  // single loss now shows up as a real sequence gap for the player to conceal
+  // (that is what the frame index in the payload is for). One copy cuts the
+  // link load by two thirds.
+  bool sent = false;
+  for (int i = 0; i < EVD_AUDIO_COPIES; i++) {
+    if (evdLinkSend(EVD_LINK_T_AUDIO, buf, (uint16_t)(n + 8))) sent = true;
+  }
   if (sent) {
     g_cdrFramesSent++;
     g_cdrStreaming = true;

@@ -61,14 +61,18 @@ ear** and must be checked before trusting them:
   3. Consider `esp_ota_write` directly instead of the Arduino `Update` layer.
 - **Until then:** USB flashing remains the supported way to update EVDCDR.
 
-## 2. Link loses ~12-14 % of CDR->CTR frames (hardware)
+## 2. ~~Link loses frames (hardware)~~ - RESOLVED by the soldered harness
 
-- One wire: **CDR GPIO5 (TX) -> CTR GPIO5 (RX)**. Re-seat/replace it and run a
-  ground return alongside. The reverse direction is essentially perfect.
-- **Workaround in place:** each audio frame is sent **three times**
-  (`cdrSendAudio`) and the CTR drops duplicates by frame index. Once the wire is
-  fixed, cut it to one copy — make the count a `#define` instead of three calls.
-- Note: the triple send also competes with OTA traffic (see item 1).
+- The faulty jumper is gone: the boards now use the **J3 harness** (rows 4/5/6
+  = GPIO1/2/42, row 22 = GND) with 3 mm solder bridges. Measured on the new
+  harness: **0.04 % CRC per frame** (was ~14 %), and the player receives a full
+  50.0 pkt/s.
+- The triple send is gone. `EVD_AUDIO_COPIES` in `EVDCDR.ino` now defaults to
+  **1**; raise it only if a genuinely bad wire comes back. Link load dropped
+  from ~151 frames/s to ~50.
+- Remaining player-side misses (~0.16 % = 1 concealed frame per ~13 s on a WiFi
+  player) are above the link's own 0.04 % CRC, so they are the WiFi hop to the
+  player, not the link. Set `EVD_AUDIO_COPIES 2` if that ever becomes audible.
 
 ## 3. ~~Lost audio frames were invisible to the players~~ — DONE
 
