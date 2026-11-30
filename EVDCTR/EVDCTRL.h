@@ -2007,6 +2007,18 @@ static const char EVDCTRL_HTML[] PROGMEM = R"HTML(<!DOCTYPE html>
           if (crm) crm.title = 'Coder board internal heap used' +
                                (cd.heapFree ? (' (' + Math.round(cd.heapFree / 1024) + ' KiB free)') : '');
           setPill(crm, cdTxt, cdHeap);
+
+          // [psram-pill] Coder board 8 MB PSRAM usage, reported in its STATUS
+          // frame as "pp". -1 means the board did not report it (old firmware).
+          var cps = $('cdr-psram');
+          if (cps) {
+            if (typeof cd.psramPct === 'number' && cd.psramPct >= 0) {
+              cps.style.display = '';
+              setPill(cps, 'CDR PSRAM ' + cd.psramPct + '%', cd.psramPct);
+            } else {
+              cps.style.display = 'none';
+            }
+          }
         }
 
         // [ram-pill-fragmentation] Show the largest contiguous free block
