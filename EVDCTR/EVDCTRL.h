@@ -822,6 +822,22 @@ static const char EVDCTRL_HTML[] PROGMEM = R"HTML(<!DOCTYPE html>
       background: rgba(0,0,0,0.25); border: 1px solid var(--hair);
       border-radius: 12px; color: var(--text-main);
     }
+
+    /* [advanced-accordion] One open section at a time in Advanced. */
+    .menu-bar-inline { margin: 0; flex: 1 1 auto; justify-content: flex-end; }
+    .acc-sec { border: 1px solid rgba(255,255,255,0.10); border-radius: 14px;
+      margin-bottom: 10px; background: rgba(255,255,255,0.03); overflow: hidden; }
+    .acc-head { width: 100%; display: flex; align-items: center;
+      justify-content: space-between; gap: 10px; padding: 12px 16px;
+      background: transparent; border: 0; color: var(--text-main);
+      font-size: .95rem; font-weight: 600; cursor: pointer; text-align: left; }
+    .acc-head:hover { background: rgba(255,255,255,0.06); }
+    .acc-arrow { display: inline-block; transition: transform .25s ease; opacity: .7; }
+    .acc-sec.open .acc-arrow { transform: rotate(180deg); }
+    .acc-body { display: none; padding: 0 16px 14px; }
+    .acc-sec.open .acc-body { display: block; }
+    /* The moved Network panel keeps its own layout, just without the tab padding. */
+    #acc-net-body .tab-content, #acc-net-body > div { padding: 0; }
 </style>
 </head>
 <body>
@@ -844,39 +860,14 @@ static const char EVDCTRL_HTML[] PROGMEM = R"HTML(<!DOCTYPE html>
           <div class="node-sub" id="server-version" style="color:var(--text-muted);font-size:0.78rem;margin-top:2px;">firmware —</div>
           <!-- [pills-in-header] System load moved out of Advanced > Status so it
                is visible on every tab. IDs unchanged: refreshStatus() paints them. -->
-          <div class="stat-row" id="header-stat-row" aria-label="System load">
-            <span class="stat-pill" id="stat-core0" title="Core 0 CPU load">C0-%</span>
-            <span class="stat-pill" id="stat-core1" title="Core 1 CPU load">C1-%</span>
-            <span class="stat-pill" id="stat-ps" title="8 MB PSRAM used on this board">PSRAM %</span>
-        <span class="stat-pill" id="stat-ram" title="Internal heap used (max = largest contiguous free block)">RAM-%</span>
-            <span class="stat-pill" id="stat-dma" title="DMA-capable free bytes" style="display:none">DMA-%</span>
-        <!-- [cdr-resource-pills] The coder board (EVDCDR) reports its own
-             core load and heap in every STATUS frame; these pills show them
-             next to this board's so both sides of the split are visible. -->
-        <span class="stat-pill" id="cdr-core0" style="display:none" title="Coder board (EVDCDR) core 0 CPU load">CDR C0 n/a</span>
-        <span class="stat-pill" id="cdr-core1" style="display:none" title="Coder board (EVDCDR) core 1 CPU load">CDR C1 n/a</span>
-        <span class="stat-pill" id="cdr-psram" style="display:none" title="Coder board 8 MB PSRAM used">CDR PSRAM n/a</span>
-        <span class="stat-pill" id="cdr-ram" style="display:none" title="Coder board (EVDCDR) internal heap used">CDR RAM n/a</span>
-        <span class="stat-pill" id="cdr-offline" style="display:none" title="The coder board is not answering on the link. Check its power and the 3-wire link (pin-to-pin 4-4, 5-5, 6-6, plus GND).">CDR offline</span>
-        <span class="stat-pill" id="link-pill" style="display:none" title="Coder board link: click for a wire-by-wire check">Link</span>
-            <!-- [no-ps-pill] PS% removed: PSRAM is not part of the audio or heap
-                 budget the operator acts on, and it cost a slot the C0/C1/RAM/
-                 DMA pills need on a phone. -->
-          </div>
+          
         </div>
 
-        <nav class="menu-bar">
+        <nav class="menu-bar menu-bar-inline">
           <button type="button" class="nav-btn active" onclick="openTab(event, 'tab-zones')">
             <svg viewBox="0 0 24 24"><rect x="3" y="3" width="7" height="7" rx="2"/><rect x="14" y="3" width="7" height="7" rx="2"/><rect x="3" y="14" width="7" height="7" rx="2"/><rect x="14" y="14" width="7" height="7" rx="2"/></svg>
             Zones
           </button>
-          <button type="button" class="nav-btn" onclick="openTab(event, 'tab-settings')">
-            <svg viewBox="0 0 24 24"><path d="M5 12.5a10 10 0 0 1 14 0"/><path d="M8.5 16a6 6 0 0 1 7 0"/><circle cx="12" cy="19.5" r="1.2" fill="currentColor" stroke="none"/></svg>
-            Network
-          </button>
-          <!-- [source-is-a-menu-select] Source is not a page and not a button:
-               it is the input picker itself, sitting in the menu. It shows the
-               live input (BT by default) and BT / USB / AUX are its options. -->
           <label class="nav-select" title="Input: Bluetooth, USB or AUX">
             <svg viewBox="0 0 24 24"><path d="M4 10v4h3l4 3V7L7 10H4z"/><path d="M15.5 8.5a5 5 0 010 7"/><path d="M18 6a8.5 8.5 0 010 12"/></svg>
             <span class="nav-select-label">Source</span>
@@ -886,27 +877,14 @@ static const char EVDCTRL_HTML[] PROGMEM = R"HTML(<!DOCTYPE html>
               <option value="AUX">AUX</option>
             </select>
           </label>
-          <button type="button" class="nav-btn" onclick="openTab(event, 'tab-dlna')">
+          <button type="button" class="nav-btn" id="nav-dlna-toggle" onclick="toggleDlnaNav()"
+                  aria-pressed="false" title="DLNA advertisement: click to toggle on/off">
             <svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="2"/><path d="M7.5 7.5a6.4 6.4 0 000 9"/><path d="M16.5 7.5a6.4 6.4 0 010 9"/><path d="M4.5 4.5a10.6 10.6 0 000 15"/><path d="M19.5 4.5a10.6 10.6 0 010 15"/></svg>
             DLNA
           </button>
           <button type="button" class="nav-btn" onclick="openTab(event, 'tab-advanced')">
             <svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 00.33 1.82l.06.06a2 2 0 010 2.83 2 2 0 01-2.83 0l-.06-.06a1.65 1.65 0 00-1.82-.33 1.65 1.65 0 00-1 1.51V21a2 2 0 01-2 2 2 2 0 01-2-2v-.09A1.65 1.65 0 009 19.4a1.65 1.65 0 00-1.82.33l-.06.06a2 2 0 01-2.83 0 2 2 0 010-2.83l.06-.06a1.65 1.65 0 00.33-1.82 1.65 1.65 0 00-1.51-1H3a2 2 0 01-2-2 2 2 0 012-2h.09A1.65 1.65 0 004.6 9a1.65 1.65 0 00-.33-1.82l-.06-.06a2 2 0 010-2.83 2 2 0 012.83 0l.06.06a1.65 1.65 0 001.82.33H9a1.65 1.65 0 001-1.51V3a2 2 0 012-2 2 2 0 012 2v.09a1.65 1.65 0 001 1.51 1.65 1.65 0 001.82-.33l.06-.06a2 2 0 012.83 0 2 2 0 010 2.83l-.06.06a1.65 1.65 0 00-.33 1.82V9a1.65 1.65 0 001.51 1H21a2 2 0 012 2 2 2 0 01-2 2h-.09a1.65 1.65 0 00-1.51 1z"/></svg>
             Advanced
-          </button>
-          <button type="button" class="nav-btn" onclick="openUpdateWizard()">
-            <svg viewBox="0 0 24 24"><path d="M12 4v10m0 0l-4-4m4 4l4-4M5 19h14"/></svg>
-            Update
-          </button>
-          <!-- [analyze-in-menu] Analyze lives in the main menu, as on the PC
-               server. It is the only thing that turns logging on now.
-               [analyze-nav-plain] No nav-btn-primary: the glow made Analyze
-               read as the selected tab and stole attention from the real
-               navigation. It is a plain menu button like the others; the
-               recording state shows through the label and the modal. -->
-          <button type="button" class="nav-btn" id="analyzeBtn" title="Record up to 10 min — click Finish Now to end early">
-            <svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="8"/><circle cx="12" cy="12" r="3" fill="currentColor" stroke="none"/></svg>
-            <span id="analyzeLabel">Analyze</span>
           </button>
         </nav>
 
@@ -926,8 +904,14 @@ static const char EVDCTRL_HTML[] PROGMEM = R"HTML(<!DOCTYPE html>
            then the rooms. No "Zone Architecture" heading. -->
       <div class="zones-controls" style="padding-bottom: 0;">
         <div class="control-card" style="margin-bottom: 16px;">
-          <div id="serverList" style="display:flex;flex-direction:column;gap:6px;"></div>
-          <div class="muted" id="srv-state" style="font-size:0.75rem;margin-top:6px;"></div>
+          <button type="button" class="acc-head" onclick="toggleServerList()" style="padding:6px 0;">
+            <span style="font-size:.8rem;font-weight:600;color:var(--text-muted);">Servers</span>
+            <span class="acc-arrow" id="srv-arrow">&#9662;</span>
+          </button>
+          <div id="serverListWrap">
+            <div id="serverList" style="display:flex;flex-direction:column;gap:6px;"></div>
+            <div class="muted" id="srv-state" style="font-size:0.75rem;margin-top:6px;"></div>
+          </div>
         </div>
       </div>
       <div class="control-card" id="discoveredCard" style="display:none; margin: 0 0 16px;">
@@ -1008,19 +992,7 @@ static const char EVDCTRL_HTML[] PROGMEM = R"HTML(<!DOCTYPE html>
          the menu is the whole feature. -->
 
     <!-- ======================= TAB: DLNA ======================= -->
-    <div id="tab-dlna" class="tab-content">
-      <h2 class="section-title" style="font-size:1.1rem;">DLNA</h2>
-      <div class="control-card">
-        <div class="data-label">Advertisement</div>
-        <p style="font-size:0.85rem;color:var(--text-muted);margin-top:6px;">
-          When DLNA is on, the server is advertised to phones and TVs on this network.
-        </p>
-        <div class="log-controls" style="margin-top:14px;align-items:center;">
-          <button type="button" class="btn-glass" id="status-dlna-toggle" disabled>DLNA: …</button>
-          <span class="muted" id="status-dlna-state">loading</span>
-        </div>
-      </div>
-    </div>
+    
 
 
     <!-- ======================= TAB: ADVANCED ====================
@@ -1029,6 +1001,40 @@ static const char EVDCTRL_HTML[] PROGMEM = R"HTML(<!DOCTYPE html>
          Source is its own page. Advanced is the encoder, laid out like the PC
          server's Encoding page. -->
     <div id="tab-advanced" class="tab-content">
+      <!-- [advanced-accordion] One section open at a time; Monitoring starts
+           open so both boards' load is visible the moment the tab opens. -->
+      <section class="acc-sec open" id="acc-mon">
+        <button type="button" class="acc-head" onclick="accToggle('mon')">
+          <span>Monitoring</span><span class="acc-arrow">&#9662;</span>
+        </button>
+        <div class="acc-body" id="acc-mon-body">
+<div class="stat-row" id="header-stat-row" aria-label="System load">
+            <span class="stat-pill" id="stat-core0" title="Core 0 CPU load">C0-%</span>
+            <span class="stat-pill" id="stat-core1" title="Core 1 CPU load">C1-%</span>
+            <span class="stat-pill" id="stat-ps" title="8 MB PSRAM used on this board">PSRAM %</span>
+        <span class="stat-pill" id="stat-ram" title="Internal heap used (max = largest contiguous free block)">RAM-%</span>
+            <span class="stat-pill" id="stat-dma" title="DMA-capable free bytes" style="display:none">DMA-%</span>
+        <!-- [cdr-resource-pills] The coder board (EVDCDR) reports its own
+             core load and heap in every STATUS frame; these pills show them
+             next to this board's so both sides of the split are visible. -->
+        <span class="stat-pill" id="cdr-core0" style="display:none" title="Coder board (EVDCDR) core 0 CPU load">CDR C0 n/a</span>
+        <span class="stat-pill" id="cdr-core1" style="display:none" title="Coder board (EVDCDR) core 1 CPU load">CDR C1 n/a</span>
+        <span class="stat-pill" id="cdr-psram" style="display:none" title="Coder board 8 MB PSRAM used">CDR PSRAM n/a</span>
+        <span class="stat-pill" id="cdr-ram" style="display:none" title="Coder board (EVDCDR) internal heap used">CDR RAM n/a</span>
+        <span class="stat-pill" id="cdr-offline" style="display:none" title="The coder board is not answering on the link. Check its power and the 3-wire link (pin-to-pin 4-4, 5-5, 6-6, plus GND).">CDR offline</span>
+        <span class="stat-pill" id="link-pill" style="display:none" title="Coder board link: click for a wire-by-wire check">Link</span>
+            <!-- [no-ps-pill] PS% removed: PSRAM is not part of the audio or heap
+                 budget the operator acts on, and it cost a slot the C0/C1/RAM/
+                 DMA pills need on a phone. -->
+          </div>
+        </div>
+      </section>
+      <section class="acc-sec" id="acc-enc">
+        <button type="button" class="acc-head" onclick="accToggle('enc')">
+          <span>Encoding</span><span class="acc-arrow">&#9662;</span>
+        </button>
+        <div class="acc-body" id="acc-enc-body">
+
 
       <div id="adv-encoding" class="sub-panel active">
         <!-- [encoding-pc-layout] Same shape as the PC dashboard's Advanced
@@ -1109,8 +1115,41 @@ static const char EVDCTRL_HTML[] PROGMEM = R"HTML(<!DOCTYPE html>
           <button type="button" class="btn" id="enc-defaults" style="flex:0 0 auto;" title="Load factory defaults for this mode">Load Defaults</button>
         </div>
       </div>
+  
+        </div>
+      </section>
+      <section class="acc-sec" id="acc-net">
+        <button type="button" class="acc-head" onclick="accToggle('net')">
+          <span>Network</span><span class="acc-arrow">&#9662;</span>
+        </button>
+        <div class="acc-body" id="acc-net-body"></div>
+      </section>
+      <section class="acc-sec" id="acc-upd">
+        <button type="button" class="acc-head" onclick="accToggle('upd')">
+          <span>Update</span><span class="acc-arrow">&#9662;</span>
+        </button>
+        <div class="acc-body" id="acc-upd-body">
+          <p class="muted" style="font-size:.85rem;margin:0 0 10px;">
+            Upload firmware and choose which boards to update. The coder board has
+            no network, so its image travels over the inter-board link.
+          </p>
+          <button type="button" class="btn-primary" onclick="openUpdateWizard()">Open update wizard</button>
+        </div>
+      </section>
+      <section class="acc-sec" id="acc-ana">
+        <button type="button" class="acc-head" onclick="accToggle('ana')">
+          <span>Analyse</span><span class="acc-arrow">&#9662;</span>
+        </button>
+        <div class="acc-body" id="acc-ana-body">
+          <p class="muted" style="font-size:.85rem;margin:0 0 10px;">
+            Record every counter for up to 10 minutes, then download the log and a
+            plain-text report. Recording also raises the log level.
+          </p>
+          <button type="button" class="btn-primary" id="acc-ana-btn">Start analysis</button>
+        </div>
+      </section>
     </div>
-  </div>
+</div>
 
   <!-- ===================== Link wire-check modal ===================== -->
   <div id="linkModal" class="ota-modal" aria-hidden="true">
@@ -1849,13 +1888,23 @@ static const char EVDCTRL_HTML[] PROGMEM = R"HTML(<!DOCTYPE html>
       dlnaEnabled = !!j.enabled;
       paintDlnaState();
     }
+    // [dlna-nav-toggle] DLNA is a Quiet-style toggle in the header: it turns the
+    // advertisement on/off, it does not open a page.
     function paintDlnaState() {
-      var btn = $('status-dlna-toggle'), state = $('status-dlna-state');
-      if (!btn || !state) return;
-      btn.disabled = false;
-      btn.textContent = dlnaEnabled ? 'Disable DLNA' : 'Enable DLNA';
-      state.textContent = dlnaEnabled ? 'on (visible to phones/TVs)' : 'off (not advertised)';
+      var b = $('nav-dlna-toggle');
+      if (!b) return;
+      b.classList.toggle('active', !!dlnaEnabled);
+      b.setAttribute('aria-pressed', dlnaEnabled ? 'true' : 'false');
+      b.title = 'DLNA advertisement: ' + (dlnaEnabled ? 'on' : 'off') + ' (click to toggle)';
     }
+    window.toggleDlnaNav = async function() {
+      var b = $('nav-dlna-toggle');
+      if (b) b.disabled = true;
+      var j = await api('/api/dlna', 'POST', { enabled: !dlnaEnabled });
+      if (j && j.ok) dlnaEnabled = !!j.enabled;
+      if (b) b.disabled = false;
+      paintDlnaState();
+    };
     window.loadDlnaState = loadDlnaState;
 
     // ====================================================================
@@ -2572,14 +2621,6 @@ static const char EVDCTRL_HTML[] PROGMEM = R"HTML(<!DOCTYPE html>
 
     // DLNA on/off (its own page since the Status panel was removed)
     (function(){
-      var btn = $('status-dlna-toggle'), state = $('status-dlna-state');
-      if (!btn || !state) return;
-      btn.addEventListener('click', async function(){
-        btn.disabled = true;
-        var j = await api('/api/dlna', 'POST', { enabled: !dlnaEnabled });
-        if (j && j.ok) { dlnaEnabled = !!j.enabled; paintDlnaState(); }
-        else { state.textContent = 'failed'; btn.disabled = false; }
-      });
       loadDlnaState();
     })();
 
@@ -4240,11 +4281,46 @@ static const char EVDCTRL_HTML[] PROGMEM = R"HTML(<!DOCTYPE html>
     })();
 
     // ====================================================================
-    //  Analyze button
+    //  Analyse button (the nav button is gone; Advanced > Analyse drives it)
     // ====================================================================
     (function(){
-      var btn = $('analyzeBtn');
+      var btn = $('analyzeBtn');            // kept for older bookmarks
       if (btn) btn.addEventListener('click', startRecording);
+    })();
+
+    // ====================================================================
+    //  [dashboard-cleanup] Advanced accordion, DLNA toggle, server list
+    // ====================================================================
+    window.accToggle = function (id) {
+      var keys = ['mon', 'enc', 'net', 'upd', 'ana'];
+      for (var i = 0; i < keys.length; i++) {
+        var sec = document.getElementById('acc-' + keys[i]);
+        if (!sec) continue;
+        if (keys[i] === id) sec.classList.toggle('open');
+        else sec.classList.remove('open');      // expanding one minimises the rest
+      }
+    };
+
+    window.toggleServerList = function () {
+      var w = $('serverListWrap'), a = $('srv-arrow');
+      if (!w) return;
+      var hide = w.style.display !== 'none';
+      w.style.display = hide ? 'none' : '';
+      if (a) a.style.transform = hide ? 'rotate(180deg)' : '';
+    };
+
+    (function () {
+      // The Network panel still lives at its old place in the document; move it
+      // into Advanced > Network so every setting lives in one tab.
+      var net = $('tab-settings'), slot = $('acc-net-body');
+      if (net && slot) {
+        net.classList.remove('tab-content');
+        net.style.display = '';
+        slot.appendChild(net);
+      }
+      var ana = $('acc-ana-btn');
+      if (ana) ana.addEventListener('click', startRecording);
+      paintDlnaState();
     })();
 
     // ====================================================================
