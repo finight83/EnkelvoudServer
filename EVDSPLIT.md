@@ -333,7 +333,7 @@ Top edge: `RIN` and `LIN` analog inputs (two pads per channel).
 | `FMT` | **GND** | I2S, 24-bit (high would be left-justified) |
 | `MD1` | **GND** | with MD0 low = slave mode, fs autodetect |
 | `MD0` | **GND** | see above (low/high = master 512fs, high/low = 384fs, high/high = 256fs) |
-| `SCK` | source board MCLK, **12.288 MHz** | the chip has no PLL; SCKI is mandatory even in slave mode |
+| `SCK` | source board GPIO13, **12.288 MHz** | the chip has no PLL; SCKI is mandatory even in slave mode |
 | `BCK` | source board GPIO27 (shared with the CDR link) | bit clock, from the source |
 | `LRC` | source board GPIO25 (shared with the CDR link) | frame clock, from the source |
 | `OUT` | source board GPIO34 | 24-bit I2S data into the source |
@@ -347,7 +347,7 @@ Top edge: `RIN` and `LIN` analog inputs (two pads per channel).
 | I2S out BCLK | GPIO27 | CDR J1-10 (GPIO17) **and** PCM1808 `BCK` |
 | I2S out LRCK | GPIO25 | CDR J1-8 (GPIO15) **and** PCM1808 `LRC` |
 | I2S out DATA | GPIO26 | CDR J1-9 (GPIO16) |
-| I2S MCLK (new) | GPIO22 | PCM1808 `SCK`, 12.288 MHz |
+| I2S MCLK (new) | GPIO13 | PCM1808 `SCK`, 12.288 MHz (left column, same edge as 25/26/27/32/33/34) |
 | I2S in DATA (new) | GPIO34 | PCM1808 `OUT` (frees the old analog AUX) |
 | UART TX | GPIO33 | CTR J1-15 (GPIO9 = its RX) |
 | UART RX | GPIO32 | CTR J1-16 (GPIO10 = its TX) |
@@ -417,3 +417,61 @@ grounds at the supply, not board to board.
 - Twist each signal run with a ground return; keep the I2S run (source to coder)
   and the UART run (source to transport) physically apart, they are on opposite
   sides of the coder board anyway.
+
+### Why GPIO13, not 22, for the MCLK
+
+On a 38-pin classic ESP32 board the left column is
+`3V3 EN 36 39 34 35 32 33 25 26 27 14 12 13 GND VIN` and GPIO22 sits on the
+**right** column. Every other wire to the source board is on the left, so the
+MCLK belongs there too: **GPIO13** (output capable, no strapping role, JTAG MTCK
+that we do not use). Avoid GPIO12 (strapping, must be low at boot) and 14 (JTAG
+MTMS, harmless but no better than 13).
+
+### Volume pot: pin choice
+
+Needs an ADC input plus 3V3 and GND. On the ESP32-S3:
+
+- Keep the wiper on **GPIO7** (J1 row 7, ADC1_CH6) - already wired, no change.
+- **Do not use GPIO14** (J1 row 20): row 21 directly above it is **5V0**, so a
+  slip or a solder ball puts 5 V into the ADC pin.
+- No three adjacent holes on either header give wiper + 3V3 + GND: 3V3 exists
+  only at J1 rows 1-2, GND only at J1-22 and J3-1/21/22. Simplest tidy answer is
+  to feed the pot from the enclosure 3V3 rail (the same one the PCM1808 uses)
+  and run a single wiper wire to the board, with its ground to the ground bus.
+- If the pot ever moves to the source board: use an **ADC1** pin - GPIO36 or
+  GPIO39 (input-only, fine for a wiper). ADC2 (GPIO12-15, 25-27) is unusable
+  while the BT radio is running. The pot value would then need to travel
+  source -> transport -> coder, one extra protocol hop, for no gain.
+
+### DLNA on the transport board: what it costs the link
+
+If the transport board receives the DLNA stream it has to decode it, and then
+something must encode it for the players. Sending PCM to the coder board and
+getting Opus back over the same link:
+
+| Path | Rate |
+|---|---|
+| PCM 48 kHz, 16-bit stereo | 192,000 B/s |
+| + link framing (12 B per ~1 KB frame) | ~194,300 B/s |
+| Opus 96 kbps back, 3 copies (current workaround) | ~36,000 B/s |
+| **Total** | **~230,300 B/s** |
+| Link at 2 Mbaud (10 bits/byte) | 200,000 B/s -> **does not fit** |
+| Link at 3 Mbaud | 300,000 B/s -> 77 % used, fits |
+| PCM at 24 kHz instead | ~97,000 B/s up -> 133,000 B/s total, fits at 2 Mbaud |
+
+So with the present 2 Mbaud setting, PCM 48 kHz stereo plus Opus return is over
+budget. Options, best first:
+
+1. **Bump the link to 3 Mbaud** once the harness is soldered (3 mm wires plus a
+   ground return). 3 Mbaud failed on the old long jumpers (~5 % corruption) but
+   the short harness is a different electrical problem - test it with the CRC
+   counters.
+2. Drop DLNA playback to 24 kHz (12 kHz audio bandwidth - fine for speech,
+   poor for music).
+3. Give the transport board its own Opus encoder and keep the PCM off the link
+   entirely. It has the CPU headroom (both cores idle 80 %+) but duplicates the
+   encoder.
+
+Joining TX and RX together does **not** help: a UART is serial, extra parallel
+wires add no throughput, and tying two outputs together shorts them. Throughput
+comes only from the baud rate.
