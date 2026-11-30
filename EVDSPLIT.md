@@ -236,3 +236,73 @@ reports progress). USB flashing remains the supported way to update EVDCDR.
 that by ~30 % and still carries 250 KB/s, which covers 48 kHz stereo PCM
 forwarding (~205 KB/s with framing) as well as the Opus stream (~25 KB/s).
 If the PCM path is ever used at full rate, check the margin.
+
+## Physical harness: which holes to join
+
+Both boards are ESP32-S3-DevKitC-1 (44-pin, 2x22). The headers are **J1** (left
+column, front view) and **J3** (right column). Pin 1 of each column is at the
+**antenna end**; the USB sockets are at the other end.
+
+Silkscreen order, top (antenna) to bottom (USB):
+
+| Row | J1 (left edge) | J3 (right edge) |
+|----:|---|---|
+| 1 | 3V3 | GND |
+| 2 | 3V3 | TX (U0TXD / 43) |
+| 3 | RST | RX (U0RXD / 44) |
+| 4 | **4** | 1 |
+| 5 | **5** | 2 |
+| 6 | **6** | 42 |
+| 7 | 7 | 41 |
+| 8 | 15 | 40 |
+| 9 | 16 | 39 |
+| 10 | 17 | 38 |
+| 11 | 18 | 37 (PSRAM) |
+| 12 | 8 | 36 (PSRAM) |
+| 13 | 3 | 35 (PSRAM) |
+| 14 | 46 | 0 (BOOT) |
+| 15 | 9 | 45 |
+| 16 | 10 | 48 |
+| 17 | 11 | 47 |
+| 18 | 12 | 21 |
+| 19 | 13 | 20 (USB D+) |
+| 20 | 14 | 19 (USB D-) |
+| 21 | 5V0 | GND |
+| 22 | GND | GND |
+
+Because GPIO4/5/6 live on J1 on *both* boards, two identical boards side by side
+face-up present **J3 of the left board against J1 of the right board**. So:
+
+### Option A - side-by-side, both face up (recommended)
+
+Antennas pointing the same way, USB ends flush, ~3 mm gap. **Coder board on the
+left, transport board on the right.** Join these four rows:
+
+| Row | Left board (EVDCDR) J3 | Right board (EVDCTR) J1 | Signal |
+|----:|---|---|---|
+| 4 | GPIO1 (TX) | GPIO4 (RX) | audio/status CDR -> CTR |
+| 5 | GPIO2 (RX) | GPIO5 (TX) | control CTR -> CDR |
+| 6 | GPIO42 (READY) | GPIO6 (READY) | beacon |
+| 22 | GND | GND | common ground |
+
+- Rows 4, 5 and 6 are the 4th, 5th and 6th holes below the top of the board.
+- Row 21 is **5V0** on the right board and GND on the left board: never bridge
+  row 21, only row 22.
+- The transport board keeps its current pin numbers; the coder board needs
+  `EVD_CDR_HARNESS_J3 1` (see `EVDCDR.ino`, `[harness-layout]`).
+- Do not join rows 1-3 (3V3 / RST / UART0-to-bridge).
+
+### Option B - flip one board, keep the existing firmware
+
+Put the coder board **component-side down on the left**, transport board face up
+on the right. The coder's J1 edge then faces the transport's J1 edge, so rows
+match one-for-one (row 4 = GPIO4 on both) and both boards keep GPIO4/5/6,
+row 22 = GND. Mechanically worse: the flipped board's USB sockets point into the
+table and its headers are underneath.
+
+### Verifying the board matches this table
+
+Top of the left column must read `3V3 3V3 RST 4 5 6 7`, and the bottom left must
+read `5V0 GND`. If it does, the layout above applies. If the board has 2x20 pins
+or a different first row, it is a different variant: derive the rows from its own
+silkscreen before soldering.

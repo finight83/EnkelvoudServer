@@ -104,10 +104,33 @@ static const int pinVolumePot = 7;
 #define POT_FULL_MV 3130
 #endif
 
+// [harness-layout] Which edge of the coder board carries the link depends on
+// how the two boards are mounted. Both ESP32-S3-DevKitC-1 boards have
+// GPIO4/5/6 on J1 (the left edge when the antenna is up), so:
+//
+//   0 = boards held apart with jumpers/loose wires (current bench setup):
+//       both boards use GPIO4/5/6 on their own J1 edge.
+//   1 = side-by-side face-up build, coder board on the LEFT: its right-hand
+//       edge (J3) faces the transport board's left-hand edge (J1), so the
+//       facing rows pair GPIO1<->GPIO4, GPIO2<->GPIO5, GPIO42<->GPIO6.
+//       The transport board keeps 4/5/6 unchanged.
+//
+// J3 top-to-bottom is: GND, TX(U0TXD), RX(U0RXD), 1, 2, 42, 41, 40, ...
+// so the three link holes are the 4th, 5th and 6th from the antenna end.
+#ifndef EVD_CDR_HARNESS_J3
+#define EVD_CDR_HARNESS_J3 0
+#endif
+
+#if EVD_CDR_HARNESS_J3
+static const int pinLinkTx    = 1;    // row 4 on J3  -> CTR GPIO4 (its RX)
+static const int pinLinkRx    = 2;    // row 5 on J3  <- CTR GPIO5 (its TX)
+static const int pinLinkReady = 42;   // row 6 on J3  -> CTR GPIO6 (READY)
+#else
 // [pins-link-cdr] Freed DAC pins, see the header note.
 static const int pinLinkTx    = 5;
 static const int pinLinkRx    = 4;
 static const int pinLinkReady = 6;
+#endif
 
 // ---- Audio format ----------------------------------------------------------
 #define SOURCE_SAMPLE_RATE      48000
