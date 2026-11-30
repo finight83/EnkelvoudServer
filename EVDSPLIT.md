@@ -308,28 +308,112 @@ table.
 Top of the left column must read `3V3 3V3 RST 4 5 6 7`, bottom left `5V0 GND`.
 If not, it is a different variant: read the rows off its own silkscreen.
 
-## AUX input (PCM1808) and where it belongs
+## Full signal chain, four boards
 
-The AUX analog input is an I2S ADC (PCM1808). **Put it on the source board, not
-on the coder board.** The source board already owns input selection (BT / USB /
-AUX) and already master-clocks the I2S stream into the coder board, so AUX rides
-the same three wires and the coder board firmware does not change at all.
+AUX jacks -> PCM1808 (I2S ADC) -> source ESP32 (BT/AUX select) -> I2S -> EVDCDR
+(Opus encode) -> link -> EVDCTR (WiFi) -> players. USB audio enters on the CDR
+directly (its native USB port), bypassing the source board.
 
-PCM1808 requirements ([datasheet](https://www.ti.com/lit/ds/symlink/pcm1808-q1.pdf)):
+### Module 1: PCM1808 breakout (the purple board, silkscreen read from the photo)
 
-- It has **no PLL**: SCKI must be supplied even in slave mode, 256 x fs =
-  **12.288 MHz** for 48 kHz. The source board's I2S MCLK/APLL produces that
-  exactly.
-- **Slave mode** (recommended): the source supplies SCKI + BCK + LRCK and reads
-  DOUT. Standard I2S, 24-bit in a 32-bit frame. The BCK/LRCK pair can be shared
-  with the stream going to the coder board (one clock domain).
-- **Master mode** also works (SCKI only, BCK/LRCK come out of the ADC), but then
-  the coder board would have to be a slave to the ADC in AUX mode and a slave to
-  the source board in BT mode - extra mode switching for no gain.
-- Supply: 5 V for the analog rail, 3.3 V logic, common ground. LDAC/OVF/RST are
-  optional; tie FMT low for I2S.
+Left edge, top to bottom: `FMT` (silkscreen looks like PMT), `MD1`, `MD0`, `GND`,
+`3.3V`, `+5V`.
+Right edge, top to bottom: `BCK`, `OUT` (DOUT), `LRC`, `SCK` (SCKI), `GND`,
+`3.3V`.
+Top edge: `RIN` and `LIN` analog inputs (two pads per channel).
 
-Source board has two I2S ports, so the ADC can live on I2S1 as master while
-I2S0 keeps feeding the coder board; AUX samples are copied into the I2S0 TX ring
-by software (48 k in, 48 k out). The existing analog AUX path on GPIO34/35 is
-then unused and those pins free up.
+| Module pin | Connect to | Why |
+|---|---|---|
+| `RIN` | right AUX jack signal | line in, AC coupled on board |
+| `LIN` | left AUX jack signal | line in |
+| analog GND pad | AUX jack sleeve / ground | reference |
+| `+5V` | 5 V rail | analog supply (VA) |
+| `GND` | common ground | |
+| `3.3V` | **measure first**: if it reads 3.3 V with only +5V applied it is an LDO output (leave it), otherwise feed 3.3 V | digital supply |
+| `FMT` | **GND** | I2S, 24-bit (high would be left-justified) |
+| `MD1` | **GND** | with MD0 low = slave mode, fs autodetect |
+| `MD0` | **GND** | see above (low/high = master 512fs, high/low = 384fs, high/high = 256fs) |
+| `SCK` | source board MCLK, **12.288 MHz** | the chip has no PLL; SCKI is mandatory even in slave mode |
+| `BCK` | source board GPIO27 (shared with the CDR link) | bit clock, from the source |
+| `LRC` | source board GPIO25 (shared with the CDR link) | frame clock, from the source |
+| `OUT` | source board GPIO34 | 24-bit I2S data into the source |
+
+`MD0`/`MD1` must be set before power-up, so tie them permanently to GND.
+
+### Board 2: source ESP32 (classic, EnkelvoudSource)
+
+| Function | Pin | Goes to |
+|---|---|---|
+| I2S out BCLK | GPIO27 | CDR J1-10 (GPIO17) **and** PCM1808 `BCK` |
+| I2S out LRCK | GPIO25 | CDR J1-8 (GPIO15) **and** PCM1808 `LRC` |
+| I2S out DATA | GPIO26 | CDR J1-9 (GPIO16) |
+| I2S MCLK (new) | GPIO22 | PCM1808 `SCK`, 12.288 MHz |
+| I2S in DATA (new) | GPIO34 | PCM1808 `OUT` (frees the old analog AUX) |
+| UART TX | GPIO33 | CTR J1-15 (GPIO9 = its RX) |
+| UART RX | GPIO32 | CTR J1-16 (GPIO10 = its TX) |
+| GND | — | common ground with both S3 boards |
+
+GPIO34/35 were the analog AUX inputs; 34 becomes the ADC data line and 35 is free.
+
+### Board 3: EVDCDR (coder, ESP32-S3)
+
+| Function | Pin | Physical hole | Goes to |
+|---|---|---|---|
+| I2S in BCLK | GPIO17 | J1 row 10 | source GPIO27 |
+| I2S in LRCK | GPIO15 | J1 row 8 | source GPIO25 |
+| I2S in DATA | GPIO16 | J1 row 9 | source GPIO26 |
+| Volume pot wiper | GPIO7 (ADC1_CH6) | J1 row 7 | pot middle lug |
+| Pot ends | 3V3 / GND | J1 rows 1-2 / row 22 | pot outer lugs |
+| Link TX | GPIO1 | J3 row 4 | CTR GPIO1 (its RX) |
+| Link RX | GPIO2 | J3 row 5 | CTR GPIO2 (its TX) |
+| Link READY | GPIO42 | J3 row 6 | CTR GPIO42 |
+| Link ground | GND | J3 row 22 | CTR GND |
+| USB audio (UAC) | GPIO20/19 | native USB socket | host PC |
+| Flash/console | GPIO43/44 | CH343 USB socket | PC (COM9) |
+| 5 V in | 5V0 / GND | J1 rows 21 / 22 | 5 V rail |
+
+### Board 4: EVDCTR (transport, ESP32-S3)
+
+| Function | Pin | Physical hole | Goes to |
+|---|---|---|---|
+| Link RX | GPIO1 | J3 row 4 | CDR GPIO1 (its TX) |
+| Link TX | GPIO2 | J3 row 5 | CDR GPIO2 (its RX) |
+| Link READY | GPIO42 | J3 row 6 | CDR GPIO42 |
+| Link ground | GND | J3 row 22 | CDR GND |
+| Source UART RX | GPIO9 | J1 row 15 | source GPIO33 (TX) |
+| Source UART TX | GPIO10 | J1 row 16 | source GPIO32 (RX) |
+| Flash/console | GPIO43/44 | CH343 USB socket | PC (COM22) |
+| 5 V in | 5V0 / GND | J1 rows 21 / 22 | 5 V rail |
+
+The transport board is the flipped one, so its J1 edge (source UART) ends up on
+the outer right side and the J3 edge faces the coder board.
+
+### Power
+
+One 5 V supply (2 A is plenty) feeding all four boards in parallel plus the
+PCM1808 analog rail. Do not power the source board from the coder board's 5V
+pin: the S3 plus WiFi draws peaks near 350 mA and the trace is thin. Star the
+grounds at the supply, not board to board.
+
+### Enclosure layout
+
+- **Base plate**, ~200 x 140 mm. Left third: PCM1808 at the far left against the
+  AUX jacks; source ESP32 next to it. Middle: EVDCDR face up. Right third: the
+  flipped EVDCTR, solder side up, on 12 mm standoffs so its module and USB
+  shells clear the base.
+- **The two S3 boards' J3 edges face each other across a 3 mm gap** - that is the
+  only 4-wire run in the whole build, at rows 4/5/6/22.
+- **Pot on the front panel**, three wires to the coder board's J1 rows 7, 3V3 and
+  GND. Route them along the left wall.
+- **Panel cut-outs**: the coder board's native USB (audio in from the host) and
+  both CH343 sockets need to be reachable; put the CTR's USB over a cut-out in
+  the base plate since it points down.
+- **Antennas**: both S3 modules carry the antenna at the module end. Keep that
+  end pointing at the same wall, at least 20 mm from the PSU, the AUX jacks and
+  any metal; the flipped board's antenna faces the base plate, so give it the
+  12 mm standoff gap and do not put a metal plate directly under it.
+- **Heat**: vent slots above and below the coder board - the encoder plus its LDO
+  are the only real heat sources.
+- Twist each signal run with a ground return; keep the I2S run (source to coder)
+  and the UART run (source to transport) physically apart, they are on opposite
+  sides of the coder board anyway.
