@@ -1134,7 +1134,7 @@ static const char EVDCTRL_HTML[] PROGMEM = R"HTML(<!DOCTYPE html>
       </section>
 <div class="zone-action-bar" style="margin-top:6px;">
         <button type="button" class="btn-glass" onclick="openUpdateWizard()" title="Upload firmware and pick targets">Update</button>
-        <button type="button" class="btn-glass" onclick="startRecording()" title="Record up to 10 minutes of diagnostics">Analyse</button>
+        <button type="button" class="btn-glass" id="acc-ana-btn" title="Record up to 10 minutes of diagnostics">Analyse</button>
       </div>
       
       
@@ -4276,6 +4276,11 @@ static const char EVDCTRL_HTML[] PROGMEM = R"HTML(<!DOCTYPE html>
     (function(){
       var btn = $('analyzeBtn');            // kept for older bookmarks
       if (btn) btn.addEventListener('click', startRecording);
+      // [analyse-button] startRecording lives inside this closure, so an inline
+      // onclick on the Advanced button could never see it; bind here instead.
+      var ana = $('acc-ana-btn');
+      if (ana) ana.addEventListener('click', startRecording);
+      window.startRecording = startRecording;   // also reachable from the console
     })();
 
     // ====================================================================
@@ -4317,8 +4322,6 @@ static const char EVDCTRL_HTML[] PROGMEM = R"HTML(<!DOCTYPE html>
         net.style.display = '';
         slot.appendChild(net);
       }
-      var ana = $('acc-ana-btn');
-      if (ana) ana.addEventListener('click', startRecording);
       paintDlnaState();
     })();
 
