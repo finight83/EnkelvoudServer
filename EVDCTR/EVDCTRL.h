@@ -1125,16 +1125,17 @@ static const char EVDCTRL_HTML[] PROGMEM = R"HTML(<!DOCTYPE html>
   
         </div>
       </section>
-      <div class="zone-action-bar" style="margin-top:6px;">
-        <button type="button" class="btn-glass" onclick="openUpdateWizard()" title="Upload firmware and pick targets">Update</button>
-        <button type="button" class="btn-glass" onclick="startRecording()" title="Record up to 10 minutes of diagnostics">Analyse</button>
-      </div>
+      
       <section class="acc-sec" id="acc-net">
         <button type="button" class="acc-head" onclick="accToggle('net')">
           <span>Network</span><span class="acc-arrow">&#9662;</span>
         </button>
         <div class="acc-body" id="acc-net-body"></div>
       </section>
+<div class="zone-action-bar" style="margin-top:6px;">
+        <button type="button" class="btn-glass" onclick="openUpdateWizard()" title="Upload firmware and pick targets">Update</button>
+        <button type="button" class="btn-glass" onclick="startRecording()" title="Record up to 10 minutes of diagnostics">Analyse</button>
+      </div>
       
       
     </div>
