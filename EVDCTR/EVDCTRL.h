@@ -168,7 +168,20 @@ static const char EVDCTRL_HTML[] PROGMEM = R"HTML(<!DOCTYPE html>
     .eq-slider::-webkit-slider-runnable-track { width: 6px; background: rgba(255,255,255,0.18); border-radius: 3px; }
     .eq-slider::-webkit-slider-thumb { -webkit-appearance: none; width: 20px; height: 20px; border-radius: 50%; background: #8e2de2; border: 2px solid #fff; margin-left: -7px; }
     .eq-slider::-moz-range-thumb { width: 20px; height: 20px; border-radius: 50%; background: #8e2de2; border: 2px solid #fff; }
-    #eqToggleBtn.active { background: rgba(16,185,129,0.22); border-color: rgba(16,185,129,0.75); color: #7cf2c2; }
+    /* [button-tones] A soft outline marks "on" - no hard glow.
+       EQ is green, Quiet and Mute all are red because they take sound away. */
+    #eqToggleBtn.active, #eqBtn.active {
+      background: rgba(16,185,129,0.10);
+      border-color: rgba(16,185,129,0.55);
+      color: #7cf2c2;
+      box-shadow: 0 0 10px rgba(16,185,129,0.22);
+    }
+    #quietAllBtn.active, #muteAllBtn.active {
+      background: rgba(239,68,68,0.12);
+      border-color: rgba(239,68,68,0.55);
+      color: #fca5a5;
+      box-shadow: 0 0 10px rgba(239,68,68,0.22);
+    }
     /* [pill-row-fits-phone] One row, never a wrapped second line: the four
        pills divide the bar evenly and shrink their padding, icon and label
        with the viewport. Below 420 px the label font drops far enough that
@@ -1003,12 +1016,13 @@ static const char EVDCTRL_HTML[] PROGMEM = R"HTML(<!DOCTYPE html>
     <div id="tab-advanced" class="tab-content">
       <!-- [advanced-accordion] One section open at a time; Monitoring starts
            open so both boards' load is visible the moment the tab opens. -->
-      <section class="acc-sec open" id="acc-mon">
-        <button type="button" class="acc-head" onclick="accToggle('mon')">
-          <span>Monitoring</span><span class="acc-arrow">&#9662;</span>
+      
+      <section class="acc-sec" id="acc-enc">
+        <button type="button" class="acc-head" onclick="accToggle('enc')">
+          <span>Encoding</span><span class="acc-arrow">&#9662;</span>
         </button>
-        <div class="acc-body" id="acc-mon-body">
-<div class="stat-row" id="header-stat-row" aria-label="System load">
+        <div class="acc-body" id="acc-enc-body">
+          <div class="stat-row" id="header-stat-row" aria-label="System load">
             <span class="stat-pill" id="stat-core0" title="Core 0 CPU load">C0-%</span>
             <span class="stat-pill" id="stat-core1" title="Core 1 CPU load">C1-%</span>
             <span class="stat-pill" id="stat-ps" title="8 MB PSRAM used on this board">PSRAM %</span>
@@ -1027,13 +1041,6 @@ static const char EVDCTRL_HTML[] PROGMEM = R"HTML(<!DOCTYPE html>
                  budget the operator acts on, and it cost a slot the C0/C1/RAM/
                  DMA pills need on a phone. -->
           </div>
-        </div>
-      </section>
-      <section class="acc-sec" id="acc-enc">
-        <button type="button" class="acc-head" onclick="accToggle('enc')">
-          <span>Encoding</span><span class="acc-arrow">&#9662;</span>
-        </button>
-        <div class="acc-body" id="acc-enc-body">
 
 
       <div id="adv-encoding" class="sub-panel active">
@@ -1118,36 +1125,18 @@ static const char EVDCTRL_HTML[] PROGMEM = R"HTML(<!DOCTYPE html>
   
         </div>
       </section>
+      <div class="zone-action-bar" style="margin-top:6px;">
+        <button type="button" class="btn-glass" onclick="openUpdateWizard()" title="Upload firmware and pick targets">Update</button>
+        <button type="button" class="btn-glass" onclick="startRecording()" title="Record up to 10 minutes of diagnostics">Analyse</button>
+      </div>
       <section class="acc-sec" id="acc-net">
         <button type="button" class="acc-head" onclick="accToggle('net')">
           <span>Network</span><span class="acc-arrow">&#9662;</span>
         </button>
         <div class="acc-body" id="acc-net-body"></div>
       </section>
-      <section class="acc-sec" id="acc-upd">
-        <button type="button" class="acc-head" onclick="accToggle('upd')">
-          <span>Update</span><span class="acc-arrow">&#9662;</span>
-        </button>
-        <div class="acc-body" id="acc-upd-body">
-          <p class="muted" style="font-size:.85rem;margin:0 0 10px;">
-            Upload firmware and choose which boards to update. The coder board has
-            no network, so its image travels over the inter-board link.
-          </p>
-          <button type="button" class="btn-primary" onclick="openUpdateWizard()">Open update wizard</button>
-        </div>
-      </section>
-      <section class="acc-sec" id="acc-ana">
-        <button type="button" class="acc-head" onclick="accToggle('ana')">
-          <span>Analyse</span><span class="acc-arrow">&#9662;</span>
-        </button>
-        <div class="acc-body" id="acc-ana-body">
-          <p class="muted" style="font-size:.85rem;margin:0 0 10px;">
-            Record every counter for up to 10 minutes, then download the log and a
-            plain-text report. Recording also raises the log level.
-          </p>
-          <button type="button" class="btn-primary" id="acc-ana-btn">Start analysis</button>
-        </div>
-      </section>
+      
+      
     </div>
 </div>
 
@@ -1344,7 +1333,7 @@ static const char EVDCTRL_HTML[] PROGMEM = R"HTML(<!DOCTYPE html>
       </div>
       <div class="ota-modal-body">
         <div class="log-controls" style="align-items:center;gap:10px;margin-bottom:4px;flex-wrap:wrap;">
-          <button type="button" class="btn-glass" id="eqToggleBtn">Equalizer: Off</button>
+          <button type="button" class="btn-glass" id="eqToggleBtn">Equalizer</button>
           <!-- [eq-presets] Same eight names on the PC dashboard. Picking one
                loads its curve; touching any band afterwards turns the
                selection into "Custom" and saves that as the custom curve. -->
@@ -1629,7 +1618,7 @@ static const char EVDCTRL_HTML[] PROGMEM = R"HTML(<!DOCTYPE html>
     function eqPaintToggle() {
       var b = $('eqToggleBtn');
       if (b) {
-        b.textContent = 'Equalizer: ' + (eqState.enabled ? 'On' : 'Off');
+        b.textContent = 'Equalizer';
         b.classList.toggle('active', !!eqState.enabled);
       }
       var pill = $('eqBtn');
@@ -4292,13 +4281,22 @@ static const char EVDCTRL_HTML[] PROGMEM = R"HTML(<!DOCTYPE html>
     //  [dashboard-cleanup] Advanced accordion, DLNA toggle, server list
     // ====================================================================
     window.accToggle = function (id) {
-      var keys = ['mon', 'enc', 'net', 'upd', 'ana'];
+      var keys = ['enc', 'net'];
       for (var i = 0; i < keys.length; i++) {
         var sec = document.getElementById('acc-' + keys[i]);
         if (!sec) continue;
         if (keys[i] === id) sec.classList.toggle('open');
         else sec.classList.remove('open');      // expanding one minimises the rest
       }
+      // [net-on-open] The Network panel used to load its state from openTab();
+      // it lives in this accordion now, so load it here and show the header
+      // Save/Revert buttons only while it is open.
+      var netSec = document.getElementById('acc-net');
+      var netOpen = !!(netSec && netSec.classList.contains('open'));
+      if (netOpen) loadNetworkState();
+      var saveB = $('net-save-btn'), revB = $('net-revert-btn');
+      if (saveB) saveB.style.display = netOpen ? '' : 'none';
+      if (revB)  revB.style.display  = netOpen ? '' : 'none';
     };
 
     window.toggleServerList = function () {
