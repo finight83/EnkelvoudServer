@@ -239,20 +239,17 @@ If the PCM path is ever used at full rate, check the margin.
 
 ## Physical harness: which holes to join
 
-Both boards are ESP32-S3-DevKitC-1 (44-pin, 2x22). The headers are **J1** (left
-column, front view) and **J3** (right column). Pin 1 of each column is at the
-**antenna end**; the USB sockets are at the other end.
-
-Silkscreen order, top (antenna) to bottom (USB):
+Both boards are ESP32-S3-DevKitC-1 (44-pin, 2x22): **J1** is the left column and
+**J3** the right column, front view, pin 1 at the **antenna** end.
 
 | Row | J1 (left edge) | J3 (right edge) |
 |----:|---|---|
 | 1 | 3V3 | GND |
 | 2 | 3V3 | TX (U0TXD / 43) |
 | 3 | RST | RX (U0RXD / 44) |
-| 4 | **4** | 1 |
-| 5 | **5** | 2 |
-| 6 | **6** | 42 |
+| 4 | 4 | 1 |
+| 5 | 5 | 2 |
+| 6 | 6 | 42 |
 | 7 | 7 | 41 |
 | 8 | 15 | 40 |
 | 9 | 16 | 39 |
@@ -270,39 +267,69 @@ Silkscreen order, top (antenna) to bottom (USB):
 | 21 | 5V0 | GND |
 | 22 | GND | GND |
 
-Because GPIO4/5/6 live on J1 on *both* boards, two identical boards side by side
-face-up present **J3 of the left board against J1 of the right board**. So:
+Because GPIO4/5/6 are on J1 on *both* boards, two identical boards lying face up
+present J3 against J1 and the same-numbered holes do not line up. Two ways out:
 
-### Option A - side-by-side, both face up (recommended)
+### Recommended: J3 against J3 (coder face up on the left, transport flipped)
 
-Antennas pointing the same way, USB ends flush, ~3 mm gap. **Coder board on the
-left, transport board on the right.** Join these four rows:
+- Coder board: **face up, on the left**. Its J1 edge (I2S in, volume pot, and
+  anything else audio-side) faces outward - the open side.
+- Transport board: **turned over left-right, on the right** (antenna end stays
+  at the same end as the coder board). Its J3 edge then faces the coder's J3.
+- Rows line up one for one; both boards use their own J3 pins:
 
-| Row | Left board (EVDCDR) J3 | Right board (EVDCTR) J1 | Signal |
+| Row | Coder (left) J3 | Transport (right) J3 | Signal |
 |----:|---|---|---|
-| 4 | GPIO1 (TX) | GPIO4 (RX) | audio/status CDR -> CTR |
-| 5 | GPIO2 (RX) | GPIO5 (TX) | control CTR -> CDR |
-| 6 | GPIO42 (READY) | GPIO6 (READY) | beacon |
-| 22 | GND | GND | common ground |
+| 4 | GPIO1 (TX) | GPIO1 (RX) | audio/status CDR -> CTR |
+| 5 | GPIO2 (RX) | GPIO2 (TX) | control CTR -> CDR |
+| 6 | GPIO42 (READY) | GPIO42 (READY) | beacon |
+| 22 | GND | GND | ground |
 
-- Rows 4, 5 and 6 are the 4th, 5th and 6th holes below the top of the board.
-- Row 21 is **5V0** on the right board and GND on the left board: never bridge
-  row 21, only row 22.
-- The transport board keeps its current pin numbers; the coder board needs
-  `EVD_CDR_HARNESS_J3 1` (see `EVDCDR.ino`, `[harness-layout]`).
-- Do not join rows 1-3 (3V3 / RST / UART0-to-bridge).
+- **J3 carries no power pins**, only GND, so a stray bridge cannot reach 5V
+  (J1 has 5V0 directly above its GND at rows 21/22 - the reason to avoid a J1
+  harness).
+- Rows 4/5/6 are the 4th, 5th and 6th holes below the top edge; row 22 is the
+  bottom hole.
+- Enable `EVD_CDR_HARNESS_J3` in `EVDCDR.ino` and `EVD_CTR_HARNESS_J3` in
+  `EVDCTR.ino` (both default to 0 = the loose-jumper bench build).
+- The coder board's USB sockets stay on top and reachable; the transport board's
+  USB points down, so give it ~5 mm clearance.
 
-### Option B - flip one board, keep the existing firmware
+### Alternative: J1 against J1 (flip the coder board, keep 4/5/6)
 
-Put the coder board **component-side down on the left**, transport board face up
-on the right. The coder's J1 edge then faces the transport's J1 edge, so rows
-match one-for-one (row 4 = GPIO4 on both) and both boards keep GPIO4/5/6,
-row 22 = GND. Mechanically worse: the flipped board's USB sockets point into the
-table and its headers are underneath.
+Put the coder board component-side down on the left and the transport board face
+up on the right. Rows match one for one with GPIO4/5/6 and row 22 = GND, and no
+firmware changes are needed - but the coder board's whole audio edge (I2S in, pot)
+ends up sandwiched between the boards, and both of its USB sockets point at the
+table.
 
 ### Verifying the board matches this table
 
-Top of the left column must read `3V3 3V3 RST 4 5 6 7`, and the bottom left must
-read `5V0 GND`. If it does, the layout above applies. If the board has 2x20 pins
-or a different first row, it is a different variant: derive the rows from its own
-silkscreen before soldering.
+Top of the left column must read `3V3 3V3 RST 4 5 6 7`, bottom left `5V0 GND`.
+If not, it is a different variant: read the rows off its own silkscreen.
+
+## AUX input (PCM1808) and where it belongs
+
+The AUX analog input is an I2S ADC (PCM1808). **Put it on the source board, not
+on the coder board.** The source board already owns input selection (BT / USB /
+AUX) and already master-clocks the I2S stream into the coder board, so AUX rides
+the same three wires and the coder board firmware does not change at all.
+
+PCM1808 requirements ([datasheet](https://www.ti.com/lit/ds/symlink/pcm1808-q1.pdf)):
+
+- It has **no PLL**: SCKI must be supplied even in slave mode, 256 x fs =
+  **12.288 MHz** for 48 kHz. The source board's I2S MCLK/APLL produces that
+  exactly.
+- **Slave mode** (recommended): the source supplies SCKI + BCK + LRCK and reads
+  DOUT. Standard I2S, 24-bit in a 32-bit frame. The BCK/LRCK pair can be shared
+  with the stream going to the coder board (one clock domain).
+- **Master mode** also works (SCKI only, BCK/LRCK come out of the ADC), but then
+  the coder board would have to be a slave to the ADC in AUX mode and a slave to
+  the source board in BT mode - extra mode switching for no gain.
+- Supply: 5 V for the analog rail, 3.3 V logic, common ground. LDAC/OVF/RST are
+  optional; tie FMT low for I2S.
+
+Source board has two I2S ports, so the ADC can live on I2S1 as master while
+I2S0 keeps feeding the coder board; AUX samples are copied into the I2S0 TX ring
+by software (48 k in, 48 k out). The existing analog AUX path on GPIO34/35 is
+then unused and those pins free up.

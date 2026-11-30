@@ -484,11 +484,28 @@ inline AudioCompatDecision evaluateAudioCompatibility(int declaredProtocolVersio
 //   GPIO19/20  USB D-/D+ (UAC device, unchanged)
 //   GPIO21  factory reset
 //
+// [harness-layout] Side-by-side build: the coder board sits face up on the
+// left and this board is flipped over on the right, so the two J3 (right-hand)
+// edges face each other and their rows line up one for one. J3 row 4 is GPIO1,
+// row 5 is GPIO2, row 6 is GPIO42, and rows 21/22 are both GND - there is no
+// power pin on J3 at all, so a stray bridge cannot reach 5V.
+//
+// Keep this in step with EVD_CDR_HARNESS_J3 in EVDCDR.ino.
+#ifndef EVD_CTR_HARNESS_J3
+#define EVD_CTR_HARNESS_J3 0
+#endif
+
+#if EVD_CTR_HARNESS_J3
+static const int pinLinkTx    = 2;    // J3 row 5 -> CDR RX (GPIO2)
+static const int pinLinkRx    = 1;    // J3 row 4 <- CDR TX (GPIO1)
+static const int pinLinkReady = 42;   // J3 row 6  <- CDR READY (GPIO42)
+#else
 // GPIO4/5/6 were the unused DAC declarations in the merged firmware, so they
 // are free here.
 static const int pinLinkTx    = 4;    // -> CDR RX (GPIO4)
 static const int pinLinkRx    = 5;    // <- CDR TX (GPIO5)
 static const int pinLinkReady = 6;    // <- CDR READY (GPIO6)
+#endif
 
 // [src-uart-harness] Source 33 (its TX) -> CTR GPIO9 (this board's RX),
 // source 32 (its RX) <- CTR GPIO10 (this board's TX). These are the pins the
