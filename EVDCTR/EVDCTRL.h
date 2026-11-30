@@ -847,13 +847,15 @@ static const char EVDCTRL_HTML[] PROGMEM = R"HTML(<!DOCTYPE html>
           <div class="stat-row" id="header-stat-row" aria-label="System load">
             <span class="stat-pill" id="stat-core0" title="Core 0 CPU load">C0-%</span>
             <span class="stat-pill" id="stat-core1" title="Core 1 CPU load">C1-%</span>
-            <span class="stat-pill" id="stat-ram" title="Internal heap used (max = largest contiguous free block)">RAM-%</span>
+            <span class="stat-pill" id="stat-ps" title="8 MB PSRAM used on this board">PSRAM %</span>
+        <span class="stat-pill" id="stat-ram" title="Internal heap used (max = largest contiguous free block)">RAM-%</span>
             <span class="stat-pill" id="stat-dma" title="DMA-capable free bytes" style="display:none">DMA-%</span>
         <!-- [cdr-resource-pills] The coder board (EVDCDR) reports its own
              core load and heap in every STATUS frame; these pills show them
              next to this board's so both sides of the split are visible. -->
         <span class="stat-pill" id="cdr-core0" style="display:none" title="Coder board (EVDCDR) core 0 CPU load">CDR C0 n/a</span>
         <span class="stat-pill" id="cdr-core1" style="display:none" title="Coder board (EVDCDR) core 1 CPU load">CDR C1 n/a</span>
+        <span class="stat-pill" id="cdr-psram" style="display:none" title="Coder board 8 MB PSRAM used">CDR PSRAM n/a</span>
         <span class="stat-pill" id="cdr-ram" style="display:none" title="Coder board (EVDCDR) internal heap used">CDR RAM n/a</span>
         <span class="stat-pill" id="cdr-offline" style="display:none" title="The coder board is not answering on the link. Check its power and the 3-wire link (pin-to-pin 4-4, 5-5, 6-6, plus GND).">CDR offline</span>
         <span class="stat-pill" id="link-pill" style="display:none" title="Coder board link: click for a wire-by-wire check">Link</span>
@@ -1946,7 +1948,8 @@ static const char EVDCTRL_HTML[] PROGMEM = R"HTML(<!DOCTYPE html>
 
       (function paintLoadPills(){
         // [pills-selector-fix] Removed the '#' prefix. $ is document.getElementById.
-        var c0 = $('stat-core0'), c1 = $('stat-core1'), rm = $('stat-ram'), dm = $('stat-dma'), ps = null;   // [no-ps-pill] PS% removed
+        var c0 = $('stat-core0'), c1 = $('stat-core1'), rm = $('stat-ram'), dm = $('stat-dma'),
+            ps = $('stat-ps');   // [psram-pill] 8 MB PSRAM used on this board
         
         function setPill(el, text, pct, extraClass) {
           if (!el) return;
@@ -2014,15 +2017,11 @@ static const char EVDCTRL_HTML[] PROGMEM = R"HTML(<!DOCTYPE html>
         if (typeof s.heapUsedPct === 'number') {
           var maxAlloc = (typeof s.heapMaxAlloc === 'number') ? s.heapMaxAlloc : -1;
           var peak = (typeof s.heapPeakUsedPct === 'number') ? s.heapPeakUsedPct : -1;
-          var suffix = '';
-          if (maxAlloc >= 0) {
-            suffix = ' · max ' + (maxAlloc / 1024).toFixed(1) + ' KiB';
-          }
-          if (peak >= 0 && peak > s.heapUsedPct) {
-            suffix += ' · pk ' + peak + '%';
-          }
+          // [pills-percent-only] Percentages only: the "· max 62.0 KiB" tail
+          // made the pill long and mixed units. The max-alloc value still
+          // drives the warning colour.
           var extraCls = (maxAlloc >= 0 && maxAlloc < 8192) ? 'warn' : null;
-          setPill(rm, 'RAM ' + s.heapUsedPct + '%' + suffix, s.heapUsedPct, extraCls);
+          setPill(rm, 'RAM ' + s.heapUsedPct + '%', s.heapUsedPct, extraCls);
         }
 
         // [dma-pill] DMA-capable free bytes — the number that gates WiFi
@@ -2032,8 +2031,7 @@ static const char EVDCTRL_HTML[] PROGMEM = R"HTML(<!DOCTYPE html>
           if (typeof s.dmaFreeBytes === 'number') {
             dm.style.display = '';
             var warnDma = (s.dmaFreeBytes < 24576); // < 24 KiB is a red flag
-            setPill(dm, 'DMA ' + ((s.dmaFreeBytes / 1024) | 0) + ' KiB' +
-              (typeof s.dmaMaxAlloc === 'number' ? ' · max ' + (s.dmaMaxAlloc / 1024).toFixed(1) : ''),
+            setPill(dm, 'DMA ' + ((s.dmaFreeBytes / 1024) | 0) + ' KiB',
               warnDma ? 80 : 20);
           } else {
             dm.style.display = 'none';
@@ -2043,11 +2041,7 @@ static const char EVDCTRL_HTML[] PROGMEM = R"HTML(<!DOCTYPE html>
         if (ps) {
           if (s.psramTotalBytes > 0) {
             ps.style.display = '';
-            var psTxt = 'PS ' + (s.psramUsedPct || 0) + '%';
-            if (typeof s.psramPeakUsedPct === 'number' && s.psramPeakUsedPct > s.psramUsedPct) {
-              psTxt += ' · pk ' + s.psramPeakUsedPct + '%';
-            }
-            setPill(ps, psTxt, s.psramUsedPct || 0);
+            setPill(ps, 'PSRAM ' + (s.psramUsedPct || 0) + '%', s.psramUsedPct || 0);
           } else {
             ps.style.display = 'none';
           }

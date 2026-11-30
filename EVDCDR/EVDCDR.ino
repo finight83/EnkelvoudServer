@@ -518,13 +518,13 @@ inline void cdrPublishStatus() {
   const uint32_t hFree = (uint32_t)ESP.getFreeHeap();
   const int      heapUsedPct =
       hTot ? (int)(100 - ((uint64_t)hFree * 100ULL / hTot)) : -1;
-  char js[380];
+  char js[440];   // [psram-pct] room for the PSRAM percentage
   snprintf(js, sizeof(js),
            "{\"sr\":%u,\"inHz\":%.1f,\"us\":%u,\"drop\":%u,\"pot\":%u,\"mv\":%u,"
            "\"cx\":%d,\"br\":%ld,\"vb\":%d,\"vc\":%d,\"qm\":%d,\"qe\":%d,"
            "\"frames\":%lu,\"up\":%lu,"
            "\"c0\":%d,\"c1\":%d,\"hp\":%d,\"h\":%u,\"pf\":%u,"
-           "\"rc\":%lu,\"lv\":%d,\"usb\":%d}",
+           "\"rc\":%lu,\"lv\":%d,\"usb\":%d,\"pp\":%d}",
            (unsigned)g_opusSampleRate,
            (double)smoothedInputRate,
            (unsigned)gAvgEncodeUs,
@@ -546,7 +546,12 @@ inline void cdrPublishStatus() {
            // [usb-state] Is the UAC speaker actually running? The CTR shows
            // "USB not connected" in the Source panel instead of silence with
            // no explanation when the host is not plugged into this board.
-           (int)(usbSpeakerReady() ? 1 : 0));
+           (int)(usbSpeakerReady() ? 1 : 0),
+           // [psram-pct] 8 MB PSRAM is essentially unused; show it so the
+           // dashboard stops implying that internal heap % is "the RAM".
+           (int)((ESP.getPsramSize() > 0)
+                   ? (100 - (int)((uint64_t)ESP.getFreePsram() * 100ULL / ESP.getPsramSize()))
+                   : -1));
   evdLinkSendText(EVD_LINK_T_STATUS, js);
 }
 

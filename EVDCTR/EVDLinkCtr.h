@@ -45,6 +45,7 @@ struct CdrStatus {
   // [usb-state] Coder board's UAC speaker running (host plugged into its OTG
   // port). Surfaced so selecting USB without a host is explainable.
   volatile bool     usbReady   = false;
+  volatile int      psramPct   = -1;   // [psram-pct] coder board PSRAM used %
   float             inputHz    = 0.0f;
 };
 static CdrStatus g_cdr;
@@ -260,6 +261,7 @@ inline void ctrLinkRx(uint8_t type, const uint8_t *payload, uint16_t len, uint32
     }
     g_linkH.cdrLinkVersion = linkJsonInt(js, "lv", -1);
     g_cdr.usbReady       = linkJsonInt(js, "usb", 0) != 0;
+    g_cdr.psramPct       = linkJsonInt(js, "pp", -1);
     g_cdr.uptimeMs   = (uint32_t)linkJsonInt(js, "up", 0);
     g_cdr.inputHz    = (float)atof(strstr(js, "\"inHz\":") ? strstr(js, "\"inHz\":") + 7 : "0");
 

@@ -175,10 +175,29 @@ static void cdrFwWriterTask(void *) {
 
 inline void cdrFwInit() {
   if (g_fwQueue) return;
-  // 32 slots = 16 KB of pipelining between the link and flash writes. The
-  // queue is what absorbs the difference between 3 Mbaud on the wire and the
-  // flash's write rate; too small and the sender stalls on every burst.
-  g_fwQueue = xQueueCreate(32, sizeof(FwMsg));
+  // 32 slots = 16 KB of pipelining between the link and flash writes.
+  // [psram-fw-queue] This queue is never touched by the audio path, so it is
+  // allocated from PSRAM: it is the largest non-speed-critical block on this
+  // board. Encode stack, rawQueue and encodeQueue stay in internal DRAM.
+  //
+  // *** TEST WHEN HOME *** PSRAM is only used here (and by nothing else), so
+  // a PSRAM fault would show up only during a coder-board OTA. Verify an OTA
+  // still reaches the coder board, and that audio is unaffected during normal
+  // playback, before trusting this.
+  static StaticQueue_t s_fwQueueBuf;
+  static FwMsg        *s_fwSlots = nullptr;
+  if (!s_fwSlots) {
+    s_fwSlots = (FwMsg *)heap_caps_malloc(32 * sizeof(FwMsg),
+                                          MALLOC_CAP_SPIRAM | MALLOC_CAP_8BIT);
+  }
+  if (s_fwSlots) {
+    g_fwQueue = xQueueCreateStatic(32, sizeof(FwMsg), (uint8_t *)s_fwSlots,
+                                   &s_fwQueueBuf);
+    LOGW("fw: chunk queue in PSRAM (%u B)", (unsigned)(32 * sizeof(FwMsg)));
+  } else {
+    g_fwQueue = xQueueCreate(32, sizeof(FwMsg));   // fall back to internal
+    LOGW("fw: PSRAM unavailable, chunk queue in internal DRAM");
+  }
   if (!g_fwQueue) { LOGE("fw: queue create failed"); return; }
   // 8 KB stack, core 1 next to the link tasks.
   xTaskCreatePinnedToCore(cdrFwWriterTask, "fwWriter", 8192, nullptr, 3, &g_fwTask, 0);

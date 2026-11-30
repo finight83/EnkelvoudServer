@@ -3,6 +3,33 @@
 Working notes for the split two-board server. Ordered roughly by impact.
 Last updated: 2026-11-30.
 
+---
+
+## *** TEST WHEN HOME ***
+
+These changes were made without audio available, so they are **unverified by
+ear** and must be checked before trusting them:
+
+1. **Audio quality overall.** The player counters say the stream is clean
+   (50.0 pkt/s, concealment only on a genuine loss), but nobody has listened
+   since the frame-index/UDP-seq change and the triple-send workaround.
+2. **CPU vs complexity — the "suspiciously low" number.** Measured with the
+   source connected but playing **silence**: the Opus payload was ~4 bytes per
+   frame (24 B on the wire including both headers and the 3 copies), and encode
+   stayed flat at 4.7-5.8 ms for complexity 0/4/7/10. The metric is consistent
+   with that (5 ms per 20 ms frame = 25 % of one core, reported c1 = 26 %).
+   **Play real music and re-measure**: at complexity 10 expect ~15-20 ms per
+   frame and core 1 near 75-100 %. If it stays at 25 % with music playing, the
+   complexity is not reaching `opus_encoder_ctl()` and that needs fixing.
+3. **PSRAM in use.** The coder board now allocates its OTA chunk queue (16 KB)
+   from PSRAM (`EVDFwUpd.h`, `[psram-fw-queue]`). Verify:
+   - normal playback is unaffected (audio never touches that queue),
+   - a coder-board OTA still reaches ~85 %+ and does not corrupt anything,
+   - the new `CDR PSRAM %` pill reads ~1 % and `PSRAM %` on the transport ~0 %.
+4. **Triple audio send.** It is masking the faulty CDR->CTR wire. Once that wire
+   is replaced, cut the copies back to one and confirm the player still shows
+   50 pkt/s with no concealment.
+
 ## 1. Coder-board OTA over the link — PARTIALLY WORKING (~85 %)
 
 - **Files:** `EVDCDR/EVDFwUpd.h`, `EVDCTR/EVDOTA.h` (`otaPushToCdr`), `EVDCTR/EVDRoutes.h`.
