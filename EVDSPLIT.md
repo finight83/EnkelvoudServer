@@ -475,3 +475,19 @@ budget. Options, best first:
 Joining TX and RX together does **not** help: a UART is serial, extra parallel
 wires add no throughput, and tying two outputs together shorts them. Throughput
 comes only from the baud rate.
+
+## Server joining the network: room map adoption
+
+A second server used to come up with an empty "Main Room" and the user had to
+recreate rooms and drag every node again. Now:
+
+- `GET /api/zones/raw` on the leader returns the room map in the exact NVS wire
+  format (`id|name|volume|muted|ip,ip,...` per line).
+- On boot, `maybeAdoptZonesFromLeader()` (EVDPeers.h, called from loop()) waits
+  until 20 s and a leader is visible, then - **only if this server's layout is
+  empty** (at most one room with no nodes) - pulls that map, parses it through
+  the same parser NVS uses, and saves it locally.
+
+A server that already has rooms is never overwritten. The node registration
+itself still comes from the nodes (they re-register on the leader), which is why
+the beacon already carried the fleet list.

@@ -445,6 +445,20 @@ server.on("/api/ota/cdr/apply", HTTP_POST, [](AsyncWebServerRequest *request) {
   server.on("/api/zones/move",   HTTP_POST, rejectEmptyBodyPost, nullptr, handleZonesMove);
   server.on("/api/zones/config", HTTP_POST, rejectEmptyBodyPost, nullptr, handleZonesConfig);
   server.on("/api/zones/remove-node", HTTP_POST, rejectEmptyBodyPost, nullptr, handleZonesRemoveNode);
+
+  // [zones-raw] The room map in the exact NVS wire format. A server that joins
+  // the network pulls this from the leader once and adopts it, so the user does
+  // not have to recreate the same rooms and drag the same nodes onto every new
+  // board.
+  server.on("/api/zones/raw", HTTP_GET, [](AsyncWebServerRequest *request) {
+    if (!lockFor(zonesMutex, 50)) {
+      request->send(503, "text/plain", "");
+      return;
+    }
+    String raw = serializeZones();
+    unlockFor(zonesMutex);
+    request->send(200, "text/plain", raw);
+  });
   
   // ---- Discovery + BT -----------------------------------------------------
   server.on("/api/discover", HTTP_GET, [](AsyncWebServerRequest *request) {

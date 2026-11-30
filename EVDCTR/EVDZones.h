@@ -19,17 +19,11 @@ inline String serializeZones() {
   return out;
 }
 
-inline void loadZonesFromNVS() {
+// [zones-parse-split] The parser is separate from the NVS read so a joining
+// server can adopt the leader's room map (same wire format) without touching
+// flash first.
+inline void parseZonesRaw(const String &raw) {
   zones.clear();
-  String raw;
-  {
-    PrefsGuard pg;                        // [v1.1.1-prefs-mutex]
-    if (pg.ok()) {
-      preferences.begin("enkelvoud", false);
-      raw = preferences.getString("zones_v1", "");
-      preferences.end();
-    }
-  }
 
   int start = 0;
   while (start < (int)raw.length()) {
@@ -72,6 +66,19 @@ inline void loadZonesFromNVS() {
   bool hasMain = false;
   for (auto &ex : zones) if (ex.id == MAIN_ZONE_ID) hasMain = true;
   if (!hasMain) zones.push_back(Zone{MAIN_ZONE_ID, "Main Room", 100, false, {}});
+}
+
+inline void loadZonesFromNVS() {
+  String raw;
+  {
+    PrefsGuard pg;                        // [v1.1.1-prefs-mutex]
+    if (pg.ok()) {
+      preferences.begin("enkelvoud", false);
+      raw = preferences.getString("zones_v1", "");
+      preferences.end();
+    }
+  }
+  parseZonesRaw(raw);
 }
 
 inline void saveZonesToNVS() {

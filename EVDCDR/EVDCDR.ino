@@ -118,7 +118,7 @@ static const int pinVolumePot = 7;
 // J3 top-to-bottom is: GND, TX(U0TXD), RX(U0RXD), 1, 2, 42, 41, 40, ...
 // so the three link holes are the 4th, 5th and 6th from the antenna end.
 #ifndef EVD_CDR_HARNESS_J3
-#define EVD_CDR_HARNESS_J3 0
+#define EVD_CDR_HARNESS_J3 1
 #endif
 
 #if EVD_CDR_HARNESS_J3

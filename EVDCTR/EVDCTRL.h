@@ -2151,8 +2151,14 @@ static const char EVDCTRL_HTML[] PROGMEM = R"HTML(<!DOCTYPE html>
         paintQuietButton();
       }
       if (s.zones) {
-        var k = JSON.stringify(s.zones);
-        if (k !== zonesKey) { zonesKey = k; zonesData = s.zones; renderZones(); }
+        var k = zonesSignature(s.zones);
+        if (k !== zonesKey) {
+          if (zonesBusy()) {
+            zonesRenderPending = true;      // repaint once the gesture ends
+          } else {
+            zonesKey = k; zonesData = s.zones; renderZones();
+          }
+        }
       }
       if (s.players) {
         var pk = JSON.stringify(s.players);
@@ -2175,6 +2181,47 @@ static const char EVDCTRL_HTML[] PROGMEM = R"HTML(<!DOCTYPE html>
     // ====================================================================
     //  Zones rendering
     // ====================================================================
+    // [zones-signature] The repaint key deliberately ignores the volatile
+    // fields (node "known" flag, version string) so a node going offline does
+    // not rebuild the DOM under the user's finger. Room structure, names,
+    // volumes, mute states and node membership still trigger a rebuild.
+    function zonesSignature(zones) {
+      return JSON.stringify((zones || []).map(function (z) {
+        var nodes = (z.nodes || []).map(function (n) {
+          return (n.ip || '') + '=' + (n.name || '');
+        }).join(',');
+        return [z.id, z.name, z.volume, z.muted ? 1 : 0, nodes];
+      }));
+    }
+
+    // [zones-busy-guard] While a slider is being dragged or a field in the
+    // room list has focus, a rebuild would throw the widget away mid-gesture.
+    // The refresh is deferred until the gesture ends.
+    var zonesPointerDown   = false;
+    var zonesRenderPending = false;
+    function zonesBusy() {
+      var cont = $('zonesContainer');
+      if (!cont) return false;
+      if (zonesPointerDown) return true;
+      var ae = document.activeElement;
+      if (ae && cont.contains(ae)) {
+        var t = (ae.tagName || '').toLowerCase();
+        if (t === 'input' || t === 'select' || t === 'textarea') return true;
+      }
+      return false;
+    }
+    document.addEventListener('pointerdown', function (e) {
+      var c = $('zonesContainer');
+      if (c && e.target && c.contains(e.target)) zonesPointerDown = true;
+    }, true);
+    document.addEventListener('pointerup', function () {
+      if (!zonesPointerDown) return;
+      zonesPointerDown = false;
+      setTimeout(function () {
+        if (zonesRenderPending) { zonesRenderPending = false; zonesKey = ''; refreshStatus(); }
+      }, 250);
+    }, true);
+
     function renderZones() {
       var container = $('zonesContainer');
       if (!container) return;
@@ -2277,14 +2324,12 @@ static const char EVDCTRL_HTML[] PROGMEM = R"HTML(<!DOCTYPE html>
       list.forEach(function(p){
         var name = String(p.name || p.ip).replace(/"/g, '&quot;');
         var verTxt = p.version ? 'v' + String(p.version).replace(/[^0-9A-Za-z._-]/g, '') : '&mdash;';
+        // [discovered-name-only] Name only. The IP / latency / version line
+        // made the chip wider than the drag target and re-flowed on every
+        // stats tick, which is what made the discovered row glitchy.
         html +=
           '<div class="node-chip" data-ip="' + p.ip + '" draggable="true" ondragstart="dragNode(event, \'' + p.ip + '\')" title="Drag into a room to assign">' +
-            '<div class="node-meta">' +
-              '<strong>' + name + '</strong>' +
-              '<span class="node-sep node-sep-ip">|</span><span class="node-ip">' + p.ip + '</span>' +
-              '<span class="node-sep">|</span>' + latencyHtml(nodeLatency[p.ip]) +
-              '<span class="node-sep">|</span><span class="node-ver">' + verTxt + '</span>' +
-            '</div>' +
+            '<div class="node-meta"><strong>' + name + '</strong></div>' +
           '</div>';
       });
       container.innerHTML = html;

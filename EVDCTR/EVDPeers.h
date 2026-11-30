@@ -25,6 +25,7 @@
 // ============================================================================
 
 #include "EVDHelpers.h"
+#include <HTTPClient.h>
 
 #define PEER_PORT        4205
 #define PEER_MAX         8
@@ -575,4 +576,65 @@ inline void handleApiServersOrder(AsyncWebServerRequest *request, uint8_t *data,
   }
   peerEval();
   request->send(200, "application/json", peerBuildJson(true));
+}
+
+// -----------------------------------------------------------------------------
+//  [zone-adoption] A brand new server starts with one empty Main room. Once the
+//  leader is visible, pull its room map and adopt it: same rooms, same volumes,
+//  same node assignments. Only an EMPTY layout is ever adopted, so a server that
+//  already has rooms is never overwritten by a peer.
+// -----------------------------------------------------------------------------
+inline bool zonesLookEmpty() {
+  if (!lockFor(zonesMutex, 50)) return false;
+  bool empty = true;
+  for (auto &z : zones) {
+    if (!z.nodeIps.empty()) { empty = false; break; }
+  }
+  int count = (int)zones.size();
+  unlockFor(zonesMutex);
+  return empty && count <= 1;
+}
+
+inline void maybeAdoptZonesFromLeader() {
+  static bool done = false;
+  if (done || millis() < 20000) return;
+  if (WiFi.status() != WL_CONNECTED) return;
+  if (!zonesLookEmpty()) { done = true; return; }
+
+  String ip;
+  uint16_t port = 80;
+  if (!lockFor(g_peerMutex, 100)) return;
+  for (int i = 0; i < g_peerCount; i++) {
+    if (g_peers[i].leader) {
+      ip   = g_peers[i].ip.toString();
+      port = g_peers[i].httpPort ? g_peers[i].httpPort : 80;
+      break;
+    }
+  }
+  unlockFor(g_peerMutex);
+  if (!ip.length()) return;          // no leader yet: retry on a later tick
+
+  HTTPClient http;
+  http.setConnectTimeout(2500);
+  http.setTimeout(2500);
+  if (!http.begin("http://" + ip + ":" + String(port) + "/api/zones/raw")) {
+    done = true;
+    return;
+  }
+  int code = http.GET();
+  String body = (code == 200) ? http.getString() : String();
+  http.end();
+
+  if (code == 200 && body.indexOf('|') > 0) {
+    if (lockFor(zonesMutex, 200)) {
+      parseZonesRaw(body);
+      int n = (int)zones.size();
+      unlockFor(zonesMutex);
+      saveZonesToNVS();
+      LOGI("zones: adopted %d rooms from leader %s", n, ip.c_str());
+    }
+  } else {
+    LOGW("zones: leader %s gave no room map (%d)", ip.c_str(), code);
+  }
+  done = true;
 }

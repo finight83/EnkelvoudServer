@@ -492,7 +492,7 @@ inline AudioCompatDecision evaluateAudioCompatibility(int declaredProtocolVersio
 //
 // Keep this in step with EVD_CDR_HARNESS_J3 in EVDCDR.ino.
 #ifndef EVD_CTR_HARNESS_J3
-#define EVD_CTR_HARNESS_J3 0
+#define EVD_CTR_HARNESS_J3 1
 #endif
 
 #if EVD_CTR_HARNESS_J3
