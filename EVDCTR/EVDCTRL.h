@@ -265,7 +265,7 @@ static const char EVDCTRL_HTML[] PROGMEM = R"HTML(<!DOCTYPE html>
     #header-stat-row { margin: 6px 0 0; gap: 6px; }
     #header-stat-row .stat-pill { padding: 3px 9px; font-size: 0.68rem; }
     /* [link-wire-health] one row per wire in the link popup */
-    #link-pill { cursor: pointer; }
+    #link-pill { cursor: default; }
     /* [wire-grid] A grid keeps the four columns aligned and lets only the
        detail text wrap inside its own cell - the flex version dropped the
        detail onto a new line under the name. */
@@ -1036,7 +1036,7 @@ static const char EVDCTRL_HTML[] PROGMEM = R"HTML(<!DOCTYPE html>
         <span class="stat-pill" id="cdr-psram" style="display:none" title="Coder board 8 MB PSRAM used">CDR PSRAM n/a</span>
         <span class="stat-pill" id="cdr-ram" style="display:none" title="Coder board (EVDCDR) internal heap used">CDR RAM n/a</span>
         <span class="stat-pill" id="cdr-offline" style="display:none" title="The coder board is not answering on the link. Check its power and the 3-wire link (pin-to-pin 4-4, 5-5, 6-6, plus GND).">CDR offline</span>
-        <span class="stat-pill" id="link-pill" style="display:none" title="Coder board link: click for a wire-by-wire check">Link</span>
+        <span class="stat-pill" id="link-pill" style="display:none" title="Coder board link status">Link</span>
             <!-- [no-ps-pill] PS% removed: PSRAM is not part of the audio or heap
                  budget the operator acts on, and it cost a slot the C0/C1/RAM/
                  DMA pills need on a phone. -->
@@ -1141,31 +1141,7 @@ static const char EVDCTRL_HTML[] PROGMEM = R"HTML(<!DOCTYPE html>
     </div>
 </div>
 
-  <!-- ===================== Link wire-check modal ===================== -->
-  <div id="linkModal" class="ota-modal" aria-hidden="true">
-    <div class="ota-modal-backdrop" onclick="closeLinkModal()"></div>
-    <div class="ota-modal-panel" role="dialog" aria-modal="true" aria-labelledby="linkModalTitle">
-      <div class="ota-modal-header">
-        <h3 id="linkModalTitle" style="font-size:1.05rem;">Coder board link</h3>
-        <button type="button" class="ota-close" onclick="closeLinkModal()" aria-label="Close">&times;</button>
-      </div>
-      <div class="ota-modal-body">
-        <p class="muted" id="linkLead" style="font-size:.85rem;margin-bottom:10px;"></p>
-        <div id="linkWires"></div>
-        <p class="enc-hint" style="margin-top:12px;">
-          The harness is pin-to-pin: <b>CDR 4 &harr; CTR 4</b>,
-          <b>5 &harr; 5</b>, <b>6 &harr; 6</b>, plus a shared <b>GND</b>.
-          Roles are opposite on the same numbers - the CDR drives 5 (its TX)
-          and listens on 4, so this board listens on 5 and drives 4.
-          <b>6</b> carries the READY beacon (optional, but it is what lets this
-          check test the link without any data).
-        </p>
-      </div>
-      <div class="ota-modal-footer">
-        <button type="button" class="btn-glass" onclick="closeLinkModal()">Close</button>
-      </div>
-    </div>
-  </div>
+  
 
   <!-- ===================== OTA wizard modal (unchanged) ===================== -->
   <div id="otaModal" class="ota-modal" aria-hidden="true">
@@ -3013,69 +2989,6 @@ static const char EVDCTRL_HTML[] PROGMEM = R"HTML(<!DOCTYPE html>
     var lastCdrLinkState = null;
 
     // ok = true / false / null (null means "cannot tell from here")
-    function wireRow(ok, name, pins, detail) {
-      var cls = (ok === null) ? 'unknown' : (ok ? 'ok' : 'bad');
-      var mark = (ok === null) ? '?' : (ok ? '\u2713' : '\u2717');
-      return '<div class="wire-row">' +
-               '<span class="wire-dot ' + cls + '">' + mark + '</span>' +
-               '<span class="wire-name">' + name + '</span>' +
-               '<span class="wire-pins">' + pins + '</span>' +
-               '<span class="wire-detail">' + detail + '</span>' +
-             '</div>';
-    }
-
-    function renderLinkModal(cd) {
-      var lead = $('linkLead');
-      var list = $('linkWires');
-      if (!list) return;
-      cd = cd || lastCdrLinkState || {};
-      var wD = !!cd.wCdrTx, wT = !!cd.wCtrTx, wR = !!cd.wReady;
-      var anyCdr = !!cd.online;
-      var html = '';
-      html += wireRow(wD, 'CDR \u2192 CTR', 'CDR GPIO5 \u2192 CTR GPIO5',
-                      wD ? 'status frames arriving' : 'no status frames from the coder board');
-      html += wireRow(wT, 'CTR \u2192 CDR', 'CTR GPIO4 \u2192 CDR GPIO4',
-                      wT ? 'coder board is receiving settings'
-                         : (anyCdr ? 'coder board never received a settings frame'
-                                   : 'unknown until the coder board answers'));
-      html += wireRow(wR, 'READY', 'CDR GPIO6 \u2192 CTR GPIO6',
-                      wR ? 'beacon toggling (' + (cd.readyEdges | 0) + ' edges)'
-                         : 'no beacon edges on this pin');
-      // GND is inferred: both data wires working proves it; both failing
-      // points at it; one working leaves it undetermined.
-      var gndState = (wD && wT) ? true : ((wD || wT) ? null : false);
-      html += wireRow(gndState, 'GND', 'GND \u2194 GND',
-                      (gndState === true)  ? 'implied by both data wires working'
-                    : (gndState === null)  ? 'not measurable - one data wire works, so it is probably fine'
-                                           : 'both data wires fail: check ground before anything else');
-      if (cd.linkVerMismatch) {
-        html += wireRow(false, 'FIRMWARE', 'link version ' + cd.cdrLinkVer + ' vs ' + cd.linkVer,
-                        'the two boards are running different link protocol versions');
-      }
-      list.innerHTML = html;
-      if (lead) {
-        if (!anyCdr && !wR) {
-          lead.textContent = 'The coder board is not answering at all. Check its power first, then the three wires and ground.';
-        } else if (!anyCdr) {
-          lead.textContent = 'The coder board is powered (its READY beacon is running) but its data wire is not reaching this board.';
-        } else if (!(wD && wT && wR)) {
-          lead.textContent = 'The link is up, but not every wire is working. The failing cable(s) are marked below.';
-        } else {
-          lead.textContent = 'All monitored wires are healthy.';
-        }
-      }
-    }
-
-    window.openLinkModal = function() {
-      renderLinkModal(lastCdrLinkState);
-      var m = $('linkModal');
-      if (m) { m.classList.add('open'); m.setAttribute('aria-hidden', 'false'); }
-    };
-    window.closeLinkModal = function() {
-      var m = $('linkModal');
-      if (m) { m.classList.remove('open'); m.setAttribute('aria-hidden', 'true'); }
-    };
-
     function paintLinkHealth(cd) {
       if (!cd) return;
       lastCdrLinkState = cd;
@@ -3091,12 +3004,6 @@ static const char EVDCTRL_HTML[] PROGMEM = R"HTML(<!DOCTYPE html>
         pill.classList.remove('warn', 'crit');
         if (!ok) pill.classList.add('crit');
         else if (!cd.wReady) pill.classList.add('warn');
-      }
-      // One automatic popup per page load, after a settle window so a booting
-      // pair does not greet the operator with a false alarm.
-      if (!linkPopupShown && alarm && (Date.now() - pageLoadedMs) > 12000) {
-        linkPopupShown = true;
-        window.openLinkModal();
       }
     }
 
