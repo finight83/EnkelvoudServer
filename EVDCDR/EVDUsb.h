@@ -447,6 +447,10 @@
     return n;
   }
 
+// [usb-state] True when the UAC playback stream exists (host may still be
+// unplugged; the stream object is created at begin()).
+inline bool usbSpeakerReady() { return gUsbPlayback != nullptr && gUsbRunning; }
+
 #else  // EVD_HAS_USB_DEVICE_LIB == 0
 
   // ---- No-op fallbacks ----------------------------------------------------
@@ -465,5 +469,6 @@
   inline const char *usbLastError() { return "no_library"; }
   inline void   stopServerUsbAudio()  {}
   inline size_t readServerUsbAudio(uint8_t *, size_t) { return 0; }
+  inline bool   usbSpeakerReady()     { return false; }
 
 #endif  // EVD_HAS_USB_DEVICE_LIB

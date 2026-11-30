@@ -42,6 +42,9 @@ struct CdrStatus {
   volatile int      heapPct    = -1;
   volatile uint32_t heapFree   = 0;
   volatile uint32_t psramFree  = 0;
+  // [usb-state] Coder board's UAC speaker running (host plugged into its OTG
+  // port). Surfaced so selecting USB without a host is explainable.
+  volatile bool     usbReady   = false;
   float             inputHz    = 0.0f;
 };
 static CdrStatus g_cdr;
@@ -67,12 +70,10 @@ struct LinkHealth {
 };
 static LinkHealth g_linkH;
 
-static bool    g_linkSelfTestOk = false;
-
 // [link-fw-ota] Firmware-update ACK state reported by the coder board.
 // [audio-dup-send] Capture timestamp of the last accepted audio frame, used to
 // drop the duplicate copy the CDR sends over the lossy wire.
-static uint32_t g_lastAudioCapMs = 0;
+static uint32_t g_lastAudioIdx = 0;   // [audio-seq-from-cdr] last accepted frame
 
 static volatile uint32_t g_fwAckOffset = 0;   // written to flash
 static volatile uint32_t g_fwExpected  = 0;   // accepted into the queue
@@ -161,15 +162,6 @@ inline void linkSendCtrlNow() {
 // silent even though packets arrived). Translate the CDR's stamp into this
 // board's clock with a slowly-tracked offset: the frame spacing stays exactly
 // as captured (jitter-free), only the epoch moves.
-// [audio-seq-contiguous] The players use the UDP sequence number to detect
-// loss: a gap means conceal, and conceal is audible as a click. The link's
-// frame seq is SHARED by STATUS/CTRL/AUDIO frames, so the audio seq jumped by
-// one every second (the STATUS frame) and every player concealed a frame at
-// that cadence - a click roughly every second on all nodes at once. Audio
-// packets get their own contiguous counter instead; a gap now means a real
-// dropped audio frame.
-static uint32_t g_ctrAudioSeq = 0;
-
 static int32_t  g_cdrClockOffsetMs = 0;
 static bool     g_cdrClockOffsetValid = false;
 
@@ -200,9 +192,9 @@ inline void ctrLinkRx(uint8_t type, const uint8_t *payload, uint16_t len, uint32
     return;
   }
   if (type == EVD_LINK_T_AUDIO) {
-    if (len <= 4 || !opusQueue) return;
+    if (len <= 8 || !opusQueue) return;
     OpusPacket pkt;
-    const uint16_t n = len - 4;
+    const uint16_t n = (uint16_t)(len - 8);
     if (n > sizeof(pkt.data)) return;
     // [latency-clock-domain] The CDR's captured_ms is on the CDR's millis
     // clock; subtracting it from this board's millis() wraps to ~4.29e9 and
@@ -212,16 +204,21 @@ inline void ctrLinkRx(uint8_t type, const uint8_t *payload, uint16_t len, uint32
     pkt.rx_ms = millis();
     const uint32_t cdrStamp = (uint32_t)payload[0] | ((uint32_t)payload[1] << 8) |
                               ((uint32_t)payload[2] << 16) | ((uint32_t)payload[3] << 24);
-    // [audio-dup-send] Second copy of a frame we already took: ignore it
-    // BEFORE the clock bridge so the offset is not trained twice per frame.
-    if (cdrStamp == g_lastAudioCapMs) return;
-    g_lastAudioCapMs = cdrStamp;
+    const uint32_t cdrIdx   = (uint32_t)payload[4] | ((uint32_t)payload[5] << 8) |
+                              ((uint32_t)payload[6] << 16) | ((uint32_t)payload[7] << 24);
+    // [audio-dup-send] Second/third copy of a frame we already took: ignore it
+    // BEFORE the clock bridge so the offset is not trained three times.
+    if (cdrIdx == g_lastAudioIdx) return;
+    g_lastAudioIdx = cdrIdx;
     // [cdr-clock-bridge] Put the stamp on THIS board's clock before it becomes
     // the UDP header timestamp the players schedule against.
     pkt.captured_ms = ctrBridgeCdrStamp(cdrStamp, pkt.rx_ms);
-    memcpy(pkt.data, payload + 4, n);
+    memcpy(pkt.data, payload + 8, n);
     pkt.len = (int)n;
-    pkt.seq = g_ctrAudioSeq++;   // [audio-seq-contiguous] never the link seq
+    // [audio-seq-from-cdr] The coder board's frame index IS the UDP sequence
+    // number, so a frame lost in flight leaves a real gap for the player to
+    // conceal instead of a silently shortened timeline.
+    pkt.seq = cdrIdx;
     (void)seq;
     // Same backpressure rule as the old encoder: dropping the newest frame is
     // better than blocking the link task.
@@ -262,6 +259,7 @@ inline void ctrLinkRx(uint8_t type, const uint8_t *payload, uint16_t len, uint32
       g_linkH.cdrRxCtrlLastMs = millis();
     }
     g_linkH.cdrLinkVersion = linkJsonInt(js, "lv", -1);
+    g_cdr.usbReady       = linkJsonInt(js, "usb", 0) != 0;
     g_cdr.uptimeMs   = (uint32_t)linkJsonInt(js, "up", 0);
     g_cdr.inputHz    = (float)atof(strstr(js, "\"inHz\":") ? strstr(js, "\"inHz\":") + 7 : "0");
 
@@ -382,39 +380,6 @@ inline void ctrUsbFeedTask(void *) {
 // ----------------------------------------------------------------------------
 //  Setup: replaces setup_queues_and_tasks() on this board
 // ----------------------------------------------------------------------------
-// [pin-finder] Drives one candidate pad as a slow square wave and watches the
-// others: a jumper shows up as a pair that follows. Used to identify what a
-// hand-wired harness is really connected to when the silkscreen and the GPIO
-// numbers disagree. Runs once at boot, before any UART owns the pads.
-inline void ctrPinFinder() {
-  static const uint8_t cand[] = { 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18 };
-  const int n = (int)(sizeof(cand) / sizeof(cand[0]));
-  for (int i = 0; i < n; i++) pinMode(cand[i], INPUT_PULLDOWN);
-
-  int found = 0;
-  for (int a = 0; a < n; a++) {
-    pinMode(cand[a], OUTPUT);
-    digitalWrite(cand[a], LOW);
-    for (int b = 0; b < n; b++) {
-      if (b == a) continue;
-      int edges = 0, last = digitalRead(cand[b]);
-      for (int k = 0; k < 24; k++) {
-        digitalWrite(cand[a], (k & 1) ? HIGH : LOW);
-        delayMicroseconds(60);
-        const int v = digitalRead(cand[b]);
-        if (v != last) { edges++; last = v; }
-      }
-      if (edges >= 6) {
-        LOGW("link: PIN-FINDER - jumper between GPIO%u and GPIO%u (%d edges)",
-             (unsigned)cand[a], (unsigned)cand[b], edges);
-        found++;
-      }
-    }
-    pinMode(cand[a], INPUT_PULLDOWN);
-  }
-  if (!found) LOGW("link: PIN-FINDER - no jumper found on 3..18");
-}
-
 inline void setup_link_queues_and_tasks() {
   // opusQueue: link RX -> udpSendTask (16 slots = 320 ms, unchanged).
   opusQueue = xQueueCreate(OPUS_QUEUE_LEN, sizeof(OpusPacket));
@@ -427,7 +392,6 @@ inline void setup_link_queues_and_tasks() {
   }
 
   g_linkTx = pinLinkTx; g_linkRx = pinLinkRx; g_linkReadyPin = pinLinkReady;
-  ctrPinFinder();
   if (!evdLinkBegin(g_linkRx, g_linkTx, ctrLinkRx, 4, 5)) {
     LOGE("link: begin failed");
     return;
@@ -450,7 +414,6 @@ inline void setup_link_queues_and_tasks() {
   xTaskCreatePinnedToCore(ctrUsbFeedTask,    "usbFeed",   4096, nullptr, 5, nullptr, 1);
   xTaskCreatePinnedToCore(ctrLinkReadyTask,  "linkReady", 2560, nullptr, 2, nullptr, 1);
 
-  g_linkSelfTestOk = true;
   LOGI("link: %d baud, RX=%d TX=%d READY=%d, CDR link up (core 1)",
        EVD_LINK_BAUD, g_linkRx, g_linkTx, g_linkReadyPin);
 }

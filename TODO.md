@@ -1,116 +1,109 @@
 # To be done
 
-Working notes for the split two-board server. Everything below is a known
-defect, a parked feature, or a deliberate workaround that should be revisited.
-Ordered roughly by impact.
+Working notes for the split two-board server. Ordered roughly by impact.
+Last updated: 2026-11-30.
 
-## 1. Coder-board OTA over the link — PARKED, DATA phase stalls
+## 1. Coder-board OTA over the link — PARTIALLY WORKING (~85 %)
 
-- **Files:** `EVDCDR/EVDFwUpd.h` (receiver + writer task), `EVDCTR/EVDOTA.h`
-  (`otaPushToCdr`, `otaCdrJobTask`), `EVDCTR/EVDRoutes.h` (`/api/ota/cdr/*`).
-- **State:** BEGIN is accepted and the OTA partition erase completes; the first
-  few KB of DATA are written, then no further ACK progress and the sender gives
-  up with "coder board stopped acknowledging". The running image is never
-  damaged (CRC + `Update.end()` guard).
-- **Fixed so far:** sub-type off-by-one in the DATA parser, expected-vs-written
-  offset handling, queue backpressure, `Update.abort()` before `begin()`.
-- **Next steps to try:**
-  1. Log the writer task's per-chunk progress to see whether it is blocked in
-     `Update.write()` or never scheduled.
-  2. Write 4 KB chunks instead of 500 B (the Arduino `Update` layer erases a
-     4 KB sector per page).
-  3. Bypass the `Update` class and call `esp_ota_begin` / `esp_ota_write`
-     directly.
-  4. Pause the audio pipeline (`otaPauseAudio`) during the transfer.
-- **Until then:** USB flashing is the supported way to update EVDCDR. The
-  dashboard button exists and reports the failure honestly.
+- **Files:** `EVDCDR/EVDFwUpd.h`, `EVDCTR/EVDOTA.h` (`otaPushToCdr`), `EVDCTR/EVDRoutes.h`.
+- **Now:** BEGIN works, the partition erase completes, the transfer proceeds at
+  ~7 KB/s (flash-erase bound) and reaches ~85 % before failing. The running
+  image is never damaged — `Update.end()` only runs on a complete, CRC-correct
+  image, so a failed transfer leaves the old firmware bootable.
+- **Fixed in this pass (keep these):**
+  - TX queue depth 6 -> 16: the 6-deep queue stayed full of the 3x audio
+    copies, so OTA ACKs were silently dropped and the sender waited out its
+    full timeout for an ack that never left.
+  - `cdrFwSendAck()` now blocks until the ack is queued (was fire-and-forget).
+  - The coder board also ACKs as soon as its write queue drains, not only every
+    8 chunks — that removed the "sender waiting for 4500, receiver holding 4500
+    but silent until 8000" deadlock.
+  - The sender continuously rewinds to the receiver's accepted offset instead
+    of waiting for the window timeout.
+  - Audio sending is skipped while a transfer is open (firmware takes priority).
+- **Last failure seen:** either "short read from spool" at ~85 % (the LittleFS
+  read returns 0 while `off < size`; the seek diagnostics did not print) or
+  "coder board stopped acknowledging". A reopen-on-resync attempt caused a
+  transport-board reboot and was reverted.
+- **Next steps:**
+  1. Log `f.position()` / `f.size()` on the failing read (the LOGE is in place;
+     it did not fire, which suggests the failure is on the ack path, not the
+     file).
+  2. Try 4 KB chunks: the transfer is bound by one 4 KB sector erase (~500 ms),
+     so batching may not help, but it halves the frame count.
+  3. Consider `esp_ota_write` directly instead of the Arduino `Update` layer.
+- **Until then:** USB flashing remains the supported way to update EVDCDR.
 
-## 2. Link loses ~12-14 % of CDR->CTR frames (hardware, masked in firmware)
+## 2. Link loses ~12-14 % of CDR->CTR frames (hardware)
 
-- **Symptom:** `crcErrors` on the CTR rises ~2-7/s while the reverse direction
-  has had 6 errors in ~35 minutes.
-- **Cause:** one wire — CDR GPIO5 (TX) -> CTR GPIO5 (RX). Re-seat/replace it and
-  run a ground return alongside it.
-- **Workaround in place:** `cdrSendAudio()` sends each audio frame **three
-  times** and `ctrLinkRx()` drops duplicates by capture timestamp. That took the
-  player from 43.2 to 49.7 packets/s and gaps >20 ms from 5/s to 0.4/s.
-- **TODO once the wire is fixed:** drop back to one copy. Make the count a
-  `#define` (`EVD_AUDIO_COPIES`) instead of three literal calls.
+- One wire: **CDR GPIO5 (TX) -> CTR GPIO5 (RX)**. Re-seat/replace it and run a
+  ground return alongside. The reverse direction is essentially perfect.
+- **Workaround in place:** each audio frame is sent **three times**
+  (`cdrSendAudio`) and the CTR drops duplicates by frame index. Once the wire is
+  fixed, cut it to one copy — make the count a `#define` instead of three calls.
+- Note: the triple send also competes with OTA traffic (see item 1).
 
-## 3. Lost audio frames are invisible to the players
+## 3. ~~Lost audio frames were invisible to the players~~ — DONE
 
-- **Files:** `EVDCTR/EVDLinkCtr.h` (`pkt.seq = g_ctrAudioSeq++`).
-- The UDP sequence number is assigned when the CTR **queues** a frame, so a
-  frame destroyed on the wire consumes no seq and the player sees a gap-free
-  stream. It reports 0 missing / 0 concealed while silently skipping 20 ms.
-- **Fix:** carry the CDR's own frame counter through the link and use it as the
-  UDP sequence number. Then a real loss becomes a real gap, the player conceals
-  it properly, and health counters stop lying.
+- The coder board now sends its own frame index in the audio payload
+  (`captured_ms(4) + index(4) + Opus`) and the CTR uses that as the UDP
+  sequence number, so a genuinely lost frame is a real gap the player conceals
+  instead of a silently shortened timeline.
+- Verified: 50.0 packets/s, and a rare loss now shows as `miss +1 / conc +1`.
 
-## 4. `/api/ota/plan` lists only 3 of the 5 players
+## 4. ~~/api/ota/plan lists only 3 of 5 players~~ — NOT A BUG
 
-- **File:** `EVDCTR/EVDOTA.h` (`otaProbeNodes`).
-- Two nodes (`.215`, `.216`, zone "Rear"/"Sub") never appear in the plan even
-  though they stream and answer `/api/health`. The OTA wizard therefore cannot
-  update them.
+- Re-checked with all nodes awake: the plan lists all five. The earlier
+  3-of-5 was transient reachability while nodes were rebooting.
 
-## 5. `/api/audio/encoding` reports `"saved": false` while settings persist
+## 5. ~~`saved:false` in the encoding response~~ — DONE
 
-- **File:** `EVDCTR/EVDPlayers.h` (`handlePostAudioEncoding`).
-- A reboot test proved complexity/bitrate survive, so the flag is misleading.
-  Either set it from the actual NVS result or rename it to `needsReboot`.
+- Response is now `{"ok":true,"applied":true,"persisted":<save>}`, so a live
+  slider update no longer looks like a failed save.
 
-## 6. Boot-time pin-finder is dangerous
+## 6. ~~Boot-time pin-finder~~ — REMOVED
 
-- **File:** `EVDCTR/EVDLinkCtr.h` (`ctrPinFinder`, gated by `LINK_AUTODETECT`).
-- It drives every candidate pad as a GPIO output at boot. It once left the
-  source UART unable to receive. Keep it disabled, or make it run only on an
-  explicit request from the dashboard.
+- `ctrPinFinder()` is gone; it drove every candidate pad at boot and once left
+  the source UART unable to receive.
 
-## 7. Dead / misleading code
+## 7. ~~Dead / misleading code~~ — DONE
 
-- `EVD_LINK_T_HELLO` (`EVDLink.h`) is defined but never sent — implement a
-  handshake or delete it.
-- `g_linkSelfTestOk` is set to `true` unconditionally and exposed as
-  `uartSelfTest`; it is not a test result. Remove it or run a real one.
-- `EVDCTR/build_opt.h` and `EVDCDR/build_opt.h` must stay comment-free; the
-  compiler treats `//` lines as linker input.
+- `EVD_LINK_T_HELLO` removed (unused), `g_linkSelfTestOk` removed (it was set to
+  true unconditionally and reported as a test result).
 
 ## 8. Source-board UART has no recovery path
 
 - **File:** `EVDCTR/EVDMain.h` (the 5 s `GET_BT_DEVICES` poll).
 - An auto-swap of TX/RX was removed because it flipped during idle periods and
-  broke a working link. If a user plugs the pair backwards there is now no
-  automatic recovery — only silence (`uartLines` stays 0).
+  broke a working link. A reversed pair now simply stays silent.
 - If wanted: re-add a swap that only flips while polling is active and locks on
   the first byte received.
 
-## 9. USB moved to the coder board — no failure surface
+## 9. ~~USB failure surface~~ — DONE (API) / dashboard still open
 
-- The CTR no longer opens GPIO19/20 (`-DEVD_HAS_USB_DEVICE_LIB=0`); the CDR owns
-  the UAC device. The CTR still reports `activeSource = USB`, so if the host is
-  not plugged into the **CDR's** OTG port the result is silence with no
-  diagnostic.
-- **TODO:** expose the CDR's UAC state in its STATUS frame and show
-  "USB not connected" in the dashboard's Source panel.
+- The coder board reports `usb` in its STATUS frame (UAC speaker running), the
+  CTR mirrors it as `cdrLink.usbReady`, and `/api/state` shows it.
+- **Still to do:** the dashboard's Source panel should show "USB not connected"
+  when `activeSource = USB` and `cdrLink.usbReady` is false.
 
 ## 10. Encoder stack placement is a switch, not a decision
 
 - `EVDCDR/EVDCDR.ino` `CDR_ENC_STACK_PSRAM`, default `0` (internal DRAM).
-- Measured at 48 kHz stereo / 192 kbps / complexity 4:
-  internal **8.1 ms** per frame (core 1 ~41 %), PSRAM 64 KB **9.5 ms** (~48 %),
-  both stable. PSRAM is viable with enough size — the original crashes were an
-  undersized stack, not PSRAM itself.
+- Measured (48 kHz stereo, 192 kbps, complexity 4): internal **8.1 ms**/frame
+  (core 1 ~41 %), PSRAM 64 KB **9.5 ms** (~48 %), both stable. PSRAM is viable
+  with enough size — the original crashes were an undersized stack.
 
-## 11. Playout headroom is thin with triple-send
+## 11. Playout headroom — re-evaluate
 
-- Players sit at 9-49 ms of headroom with a 190 ms target. The triple copies
-  arrive in bursts. Consider raising the default buffer to ~250 ms.
+- With the frame-index sequence numbers and triple send, players show ~0.03
+  gaps/s and 30-70 ms of headroom at a 190 ms target. Probably fine now; raise
+  the default to ~250 ms only if dropouts persist after the wire is fixed.
 
 ## Housekeeping
 
-- The firmware currently exists twice: `E:\Enkelvoud\EVDCDR` + `EVDCTR` (the
-  working copies) and the same folders inside this repository. Pick one as
-  canonical; the repo needs them inside itself to be pushed to GitHub.
+- Firmware lives only in `EnkelvoudServer/EVDCDR` and `EVDCTR` (the duplicates
+  at `E:\Enkelvoud` were removed after a byte-for-byte comparison; a safety zip
+  is in `_checkpoints/`).
 - `.gitignore` covers `build/`, `__pycache__/`, `*.pyc`, `_extracted.html` and
-  Windows editor `.tmpdir` leftovers.
+  Windows editor `*.tmpdir` leftovers.
+- `build_opt.h` must stay comment-free on both boards.

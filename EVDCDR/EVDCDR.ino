@@ -328,27 +328,39 @@ inline void serviceVolumePot() {
 //  Link: audio out
 // ============================================================================
 inline void cdrSendAudio(const OpusPacket &pkt) {
-  uint8_t buf[4 + EVD_LINK_MAX_PAYLOAD];
+  // [fw-takes-priority] While a firmware image is being received, audio copies
+  // would saturate the link TX queue (3 copies x 50 fps) and starve the OTA
+  // acks/chunks: the transfer crawled at ~7 KB/s and kept hitting a full
+  // queue. The update is a few seconds of silence; the link is better spent
+  // on it.
+  if (g_fwStatus == 0) return;
+  // [audio-seq-from-cdr] Payload: captured_ms(4) + frame index(4) + Opus.
+  // The index is this board's own monotonic frame counter, so the CTR can use
+  // it as the UDP sequence number. That makes a frame genuinely lost on the
+  // wire show up as a sequence gap at the player (which then conceals) instead
+  // of being silently skipped - see TODO item 3.
+  uint8_t buf[8 + EVD_LINK_MAX_PAYLOAD];
   buf[0] = (uint8_t)(pkt.captured_ms & 0xFF);
   buf[1] = (uint8_t)((pkt.captured_ms >> 8) & 0xFF);
   buf[2] = (uint8_t)((pkt.captured_ms >> 16) & 0xFF);
   buf[3] = (uint8_t)((pkt.captured_ms >> 24) & 0xFF);
+  const uint32_t idx = g_cdrFramesSent;
+  buf[4] = (uint8_t)(idx & 0xFF);
+  buf[5] = (uint8_t)((idx >> 8) & 0xFF);
+  buf[6] = (uint8_t)((idx >> 16) & 0xFF);
+  buf[7] = (uint8_t)((idx >> 24) & 0xFF);
   const int n = pkt.len > 0 ? pkt.len : 0;
-  if (n > (int)(EVD_LINK_MAX_PAYLOAD - 4)) return;
-  memcpy(buf + 4, pkt.data, (size_t)n);
-  // [audio-dup-send] This harness loses ~14 % of CDR->CTR frames to CRC, and a
-  // lost audio frame is a 20 ms hole the player skips silently (its UDP seq is
-  // assigned on arrival, so no gap is ever flagged). Sending each frame twice
-  // costs ~25 KB/s on a direction that carries 375 KB/s and turns 14 % loss
-  // into ~2 % (0.14^2). The CTR drops the second copy by capture timestamp.
-  // 3 copies: with ~14 % per-copy loss, all three failing is ~0.3 %, i.e. a
-  // dropout every ~7 s instead of every second. ~75 KB/s on a 375 KB/s link.
-  if (evdLinkSend(EVD_LINK_T_AUDIO, buf, (uint16_t)(n + 4))) {
+  if (n > (int)(EVD_LINK_MAX_PAYLOAD - 8)) return;
+  memcpy(buf + 8, pkt.data, (size_t)n);
+  // Three copies: with ~14 % per-copy loss, all three failing is ~0.3 %, i.e.
+  // a dropout every ~7 s instead of every second. ~75 KB/s on a 375 KB/s link.
+  const bool sent = evdLinkSend(EVD_LINK_T_AUDIO, buf, (uint16_t)(n + 8));
+  evdLinkSend(EVD_LINK_T_AUDIO, buf, (uint16_t)(n + 8));
+  evdLinkSend(EVD_LINK_T_AUDIO, buf, (uint16_t)(n + 8));
+  if (sent) {
     g_cdrFramesSent++;
     g_cdrStreaming = true;
   }
-  evdLinkSend(EVD_LINK_T_AUDIO, buf, (uint16_t)(n + 4));
-  evdLinkSend(EVD_LINK_T_AUDIO, buf, (uint16_t)(n + 4));
 }
 
 // ============================================================================
@@ -512,7 +524,7 @@ inline void cdrPublishStatus() {
            "\"cx\":%d,\"br\":%ld,\"vb\":%d,\"vc\":%d,\"qm\":%d,\"qe\":%d,"
            "\"frames\":%lu,\"up\":%lu,"
            "\"c0\":%d,\"c1\":%d,\"hp\":%d,\"h\":%u,\"pf\":%u,"
-           "\"rc\":%lu,\"lv\":%d}",
+           "\"rc\":%lu,\"lv\":%d,\"usb\":%d}",
            (unsigned)g_opusSampleRate,
            (double)smoothedInputRate,
            (unsigned)gAvgEncodeUs,
@@ -530,7 +542,11 @@ inline void cdrPublishStatus() {
            (int)g_cdrCpu0, (int)g_cdrCpu1,
            (int)heapUsedPct, (unsigned)ESP.getFreeHeap(),
            (unsigned)ESP.getFreePsram(),
-           (unsigned long)g_evdLink.rxCTRL, (int)EVD_LINK_VERSION);
+           (unsigned long)g_evdLink.rxCTRL, (int)EVD_LINK_VERSION,
+           // [usb-state] Is the UAC speaker actually running? The CTR shows
+           // "USB not connected" in the Source panel instead of silence with
+           // no explanation when the host is not plugged into this board.
+           (int)(usbSpeakerReady() ? 1 : 0));
   evdLinkSendText(EVD_LINK_T_STATUS, js);
 }
 

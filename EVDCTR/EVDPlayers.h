@@ -1324,7 +1324,12 @@ inline void handlePostAudioEncoding(AsyncWebServerRequest *request, uint8_t *dat
 
   broadcastNodeConfig();
 
-  String resp = String("{\"ok\":true,\"saved\":") + (save ? "true" : "false") +
+  // [enc-response-honest] "saved" used to echo whether the client asked to
+  // persist, which made a live slider update report saved:false even though
+  // the values were applied (and had persisted from a previous Save). Report
+  // the two facts separately: applied = in effect now, persisted = written to
+  // NVS for the next boot.
+  String resp = String("{\"ok\":true,\"applied\":true,\"persisted\":") + (save ? "true" : "false") +
                 ",\"mode\":\"" + String(playbackModeCStr()) + "\"" +
                 ",\"note\":\"Application mode requires reboot to take effect; "
                 "sample rate change re-creates encoder on next audio frame\"}";

@@ -599,14 +599,40 @@ static bool otaPushToCdr(const OtaFile &file, String &errOut) {
   uint32_t off = 0;
   int      resyncs = 0;
   while (off < total) {
+    // [fw-continuous-resync] If the coder board reports it has not accepted as
+    // far as we have sent (a chunk was lost), jump straight to where its
+    // stream continues instead of waiting for the window timeout. Rework is at
+    // most the in-flight window.
+    if (g_fwAckStatus == EVD_FW_STATUS_OK && g_fwExpected < off) {
+      uint32_t target = g_fwExpected;
+      if (target > total) target = total;          // never seek past EOF
+      if (!f.seek(target)) {
+        LOGE("OTA cdr: seek to %u failed (off %u, total %u, size %u)",
+             (unsigned)target, (unsigned)off, (unsigned)total, (unsigned)f.size());
+      } else {
+        off = target;
+      }
+    }
     const size_t n = f.read(buf + 5, EVD_FW_CHUNK);
-    if (!n) { f.close(); errOut = "short read from spool"; return false; }
+    if (!n) {
+      LOGE("OTA cdr: short read at off %u (total %u, pos %u, size %u, expected %u)",
+           (unsigned)off, (unsigned)total, (unsigned)f.position(), (unsigned)f.size(),
+           (unsigned)g_fwExpected);
+      f.close();
+      errOut = "short read from spool";
+      return false;
+    }
     buf[0] = EVD_FW_SUB_DATA;
     buf[1] = (uint8_t)(off & 0xFF);
     buf[2] = (uint8_t)((off >> 8) & 0xFF);
     buf[3] = (uint8_t)((off >> 16) & 0xFF);
     buf[4] = (uint8_t)((off >> 24) & 0xFF);
     if (!evdLinkSend(EVD_LINK_T_FW, buf, (uint16_t)(n + 5))) {
+      static uint32_t dbgLastFail = 0;
+      if (millis() - dbgLastFail > 1000) {
+        dbgLastFail = millis();
+        LOGE("OTA cdr: TX queue full at off %u (ack %u)", (unsigned)off, (unsigned)g_fwAckOffset);
+      }
       vTaskDelay(pdMS_TO_TICKS(2));          // let the TX queue drain
       continue;
     }
@@ -614,7 +640,9 @@ static bool otaPushToCdr(const OtaFile &file, String &errOut) {
     otaCdrPct = (int)((uint64_t)off * 100ULL / total);
     if (off - g_fwAckOffset > (uint32_t)(EVD_FW_CHUNK * 8)) {
       const uint32_t wantAck = off - (uint32_t)(EVD_FW_CHUNK * 8);
-      if (!otaWaitFwAck(wantAck, EVD_FW_STATUS_OK, 10000)) {
+      LOGE("OTA cdr: window wait at off %u, want ack %u (have %u, status %u)",
+           (unsigned)off, (unsigned)wantAck, (unsigned)g_fwAckOffset, (unsigned)g_fwAckStatus);
+      if (!otaWaitFwAck(wantAck, EVD_FW_STATUS_OK, 2500)) {
         // [fw-resync] The coder board's flash can fall behind the wire; its
         // queue then drops frames and it reports the last offset it really
         // wrote. Rewind to that offset and continue instead of failing the
@@ -628,7 +656,7 @@ static bool otaPushToCdr(const OtaFile &file, String &errOut) {
         if (back > off) { f.close(); errOut = "coder board acknowledged past the send point"; return false; }
         f.seek(back);
         off = back;
-        LOGW("OTA cdr: resync to %u (retry %d)", (unsigned)back, resyncs);
+        LOGE("OTA cdr: resync to %u (retry %d)", (unsigned)back, resyncs);
         continue;
       }
     }

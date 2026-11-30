@@ -125,6 +125,7 @@ inline void appendCdrLinkJson(String &body) {
   body += ",\"wReady\":";  body += linkReadyOk() ? "true" : "false";
   body += ",\"readyEdges\":"; body += String((unsigned long)g_linkH.readyEdges);
   body += ",\"cdrRxCtrl\":";  body += String((unsigned long)g_linkH.cdrRxCtrl);
+  body += ",\"usbReady\":";  body += g_cdr.usbReady ? "true" : "false";
   body += ",\"cdrLinkVer\":"; body += String((int)g_linkH.cdrLinkVersion);
   body += ",\"linkVer\":";    body += String((int)EVD_LINK_VERSION);
   body += "}";

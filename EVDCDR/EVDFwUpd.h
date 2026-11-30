@@ -52,7 +52,15 @@ static inline void cdrFwSendAck(uint8_t status) {
   buf[7] = (uint8_t)((e >> 16) & 0xFF);
   buf[8] = (uint8_t)((e >> 24) & 0xFF);
   buf[9] = status;
-  evdLinkSend(EVD_LINK_T_FW, buf, sizeof(buf));
+  // [fw-ack-must-send] Losing an ack makes the sender stall for its full
+  // timeout and then rewind, which is what the "DATA phase stalls" bug really
+  // was: the ack was dropped because the TX queue was full of audio copies.
+  // Block briefly until it is queued (the writer can afford ~100 ms).
+  for (int i = 0; i < 50; i++) {
+    if (evdLinkSend(EVD_LINK_T_FW, buf, sizeof(buf))) return;
+    vTaskDelay(pdMS_TO_TICKS(2));
+  }
+  LOGE("fw: ack %u could not be queued (link TX busy)", (unsigned)w);
 }
 
 // CRC-16/CCITT-FALSE, same polynomial as the link's frame CRC.
@@ -72,8 +80,18 @@ static void cdrFwWriterTask(void *) {
   uint32_t total   = 0;
   FwMsg m;
 
+  uint32_t lastRxMs = 0;
   for (;;) {
-    if (xQueueReceive(g_fwQueue, &m, portMAX_DELAY) != pdTRUE) continue;
+    if (xQueueReceive(g_fwQueue, &m, pdMS_TO_TICKS(2000)) != pdTRUE) {
+      // Nothing arrived for 2 s. If a transfer is open, say so: this is the
+      // "sender waiting for an ACK we never send" case.
+      if (g_fwStatus == 0 && g_fwTotal > 0) {
+        LOGE("fw-dbg: idle 2 s mid-transfer (ack %u of %u, queue %u)",
+             (unsigned)g_fwAckOffset, (unsigned)g_fwTotal,
+             (unsigned)(g_fwQueue ? uxQueueMessagesWaiting(g_fwQueue) : 0));
+      }
+      continue;
+    }
 
     if (m.kind == 'B') {
       total   = g_fwTotal;
@@ -99,16 +117,27 @@ static void cdrFwWriterTask(void *) {
 
     if (m.kind == 'D') {
       if (g_fwStatus != 0) continue;
+      static uint32_t dbgChunks = 0;
+      if ((++dbgChunks % 32) == 0) {
+        LOGE("fw-dbg: wrote %u chunks, offset %u", (unsigned)dbgChunks, (unsigned)g_fwAckOffset);
+      }
       crcRun = cdrFwCrc16Update(crcRun, m.data, m.len);
-      if (Update.write((uint8_t *)m.data, m.len) != m.len) {
-        LOGE("fw: write failed at %u (%s)", (unsigned)g_fwAckOffset, Update.errorString());
+      const size_t w = Update.write((uint8_t *)m.data, m.len);
+      if (w != m.len) {
+        LOGE("fw: write failed at %u: wrote %u of %u (%s)",
+             (unsigned)g_fwAckOffset, (unsigned)w, (unsigned)m.len, Update.errorString());
         g_fwStatus = 2;
         cdrFwSendAck(EVD_FW_STATUS_ERROR);
         continue;
       }
       g_fwAckOffset += m.len;
-      // ACK every 8 chunks (and therefore at most 4 KB of unacked data).
-      if ((g_fwAckOffset % (EVD_FW_CHUNK * 8)) < m.len) {
+      // ACK every 8 chunks, and ALSO as soon as the queue runs dry. The second
+      // case matters: a chunk lost on the wire leaves the sender waiting for
+      // an ack that the every-8 rule would not send until the NEXT window,
+      // which deadlocked the transfer (sender waiting for 4500, receiver
+      // holding 4500 but silent until 8000).
+      if ((g_fwAckOffset % (EVD_FW_CHUNK * 8)) < m.len ||
+          uxQueueMessagesWaiting(g_fwQueue) == 0) {
         LOGE("fw-dbg: ack %u", (unsigned)g_fwAckOffset);
         cdrFwSendAck(EVD_FW_STATUS_OK);
       }

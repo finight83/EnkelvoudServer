@@ -79,7 +79,6 @@
 #define EVD_LINK_T_STATUS     0x02
 #define EVD_LINK_T_CTRL       0x03
 #define EVD_LINK_T_PCM        0x04
-#define EVD_LINK_T_HELLO      0x05
 // [link-fw-ota] Firmware transfer to the coder board. It has no network of
 // its own, so its OTA image travels over this link. payload[0] is the
 // sub-type; the rest is sub-type specific.
@@ -97,7 +96,10 @@
 // Opus 1024 + 4, or one I2S_READ_CHUNK_BYTES (1024) + 4. 1088 keeps the queue
 // slots aligned and leaves room for a future 1280-byte PCM chunk.
 #define EVD_LINK_MAX_PAYLOAD  1088
-#define EVD_LINK_TXQ_DEPTH    6
+// [link-txq-depth] 6 frames was too shallow once audio was sent three times:
+// the queue stayed full, so control frames (OTA acks) were silently dropped
+// with xQueueSend(...,0) and the sender waited for an ack that never left.
+#define EVD_LINK_TXQ_DEPTH    16
 //
 //  [link-header-sync] This file is byte-identical in EVDCDR/ and EVDCTR/.
 //  The frame layout is the contract between two independently flashed boards:
