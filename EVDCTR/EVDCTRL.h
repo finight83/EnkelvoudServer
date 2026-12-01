@@ -3145,6 +3145,25 @@ static const char EVDCTRL_HTML[] PROGMEM = R"HTML(<!DOCTYPE html>
       // from the nodes, or from the coder board / its cable. Everything here
       // comes from /api/state's cdrLink object (EVDSTS.h).
       lines.push('=== CDR Encoder Board / Link ===');
+      // [record-cdr-cpu] Mean/peak of the coder board's own cores over the
+      // window, so a report answers "what did the split cost the encoder
+      // board" without needing the dashboard open.
+      (function(){
+        var v0 = [], v1 = [];
+        for (var _i = 0; _i < samples.length; _i++) {
+          var _l = (samples[_i].state || {}).cdrLink || {};
+          if (!_l.online) continue;
+          if (typeof _l.c0 === 'number' && _l.c0 >= 0) v0.push(_l.c0);
+          if (typeof _l.c1 === 'number' && _l.c1 >= 0) v1.push(_l.c1);
+        }
+        function avg(a){ var t=0; for (var k=0;k<a.length;k++) t+=a[k]; return a.length? t/a.length : 0; }
+        if (v0.length) {
+          lines.push('CDR CPU:     core0 avg ' + avg(v0).toFixed(1) + '% max ' + Math.max.apply(null,v0) +
+                     '%  core1 avg ' + avg(v1).toFixed(1) + '% max ' + Math.max.apply(null,v1) + '%');
+        } else {
+          lines.push('CDR CPU:     not sampled (link down for the whole window)');
+        }
+      })();
       var cdrSeen = 0, cdrOn = 0, cdrFirst = null, cdrLast = null;
       var encMin = -1, encMax = -1, encSum = 0, encN = 0;
       var rateChanges = 0, lastSr = -1, offlineEvents = 0, wasOn = null;
@@ -3308,10 +3327,11 @@ static const char EVDCTRL_HTML[] PROGMEM = R"HTML(<!DOCTYPE html>
       lines.push('bVol   = source-board BT volume (0-127)');
       lines.push('bSt    = source BT state (C=connected / D=idle)');
       lines.push('src    = source active input (BT/AUX/USB)');
+      lines.push('d0/d1  = CDR encoder board CPU core 0/1 % (blank = link down)');
       lines.push('');
 
       lines.push('=== Timeline ===');
-      lines.push('t     | wall         | c0  | c1  | ram | ps  | qd/qq  | lat   | l5  | l20 | l100 | disc | conc | rebuf | corr | plat  | bVol | bSt | src');
+      lines.push('t     | wall         | c0  | c1  | d0  | d1  | ram | ps  | qd/qq  | lat   | l5  | l20 | l100 | disc | conc | rebuf | corr | plat  | bVol | bSt | src');
       lines.push('-'.repeat(150));
 
       var prevRebuf = -1;
@@ -3330,6 +3350,13 @@ static const char EVDCTRL_HTML[] PROGMEM = R"HTML(<!DOCTYPE html>
         var st = s.state || {};
         var ss = s.stats || {};
         var c0 = st.cpuCore0Pct, c1 = st.cpuCore1Pct;
+        // [record-cdr-cpu] The coder board's cores travel in every STATUS frame
+        // and were shown on the dashboard, but the recording never sampled
+        // them - which is why a 1-vs-2 board analysis could only speak for the
+        // transport board. Blank while the link is down.
+        var cd = st.cdrLink || {};
+        var d0 = cd.online ? cd.c0 : undefined;
+        var d1 = cd.online ? cd.c1 : undefined;
         var ram = st.heapUsedPct, ps = st.psramUsedPct;
         var qd = ss.rawQueueDepth, qq = ss.opusQueueDepth;
         var lat = ss.avgLatencyMs;
@@ -3359,6 +3386,8 @@ static const char EVDCTRL_HTML[] PROGMEM = R"HTML(<!DOCTYPE html>
           (s.wall || '').padEnd(12) + ' | ' +
           fmtNum(c0, 3) + ' | ' +
           fmtNum(c1, 3) + ' | ' +
+          fmtNum(d0, 3) + ' | ' +
+          fmtNum(d1, 3) + ' | ' +
           fmtNum(ram, 3) + ' | ' +
           fmtNum(ps, 3) + ' | ' +
           fmtNum(qd, 2) + '/' + fmtNum(qq, 2) + ' | ' +
