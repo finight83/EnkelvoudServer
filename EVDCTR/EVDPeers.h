@@ -638,3 +638,51 @@ inline void maybeAdoptZonesFromLeader() {
   }
   done = true;
 }
+
+static void restartNodesTask(void *) {
+  // [restart-blind] The point of this button is to force a re-sync, so it must
+  // reach every node the fleet KNOWS about - not only the ones currently
+  // registered with this server. A node that is powered and on the network but
+  // has drifted out of the registration table (or belongs to another server's
+  // view) would otherwise be skipped, which is exactly the case the button is
+  // meant to fix.
+  //
+  // Sources, in order of completeness:
+  //   1. zones[].nodeIps  - the configured fleet, includes offline nodes
+  //   2. playerNodes      - currently registered
+  //   3. g_leaderNodes    - what the current leader advertised
+  std::vector<String> ips;
+  auto addIp = [&ips](const String &ip) {
+    if (!ip.length() || ip == "0.0.0.0") return;
+    for (auto &e : ips) if (e == ip) return;
+    ips.push_back(ip);
+  };
+
+  if (lockFor(zonesMutex, 100)) {
+    for (auto &z : zones) for (auto &ip : z.nodeIps) addIp(ip);
+    unlockFor(zonesMutex);
+  }
+  for (auto &p : snapshotPlayers(millis())) addIp(p.ip);
+
+  if (lockFor(g_peerMutex, 100)) {
+    for (int i = 0; i < g_leaderNodeCount; i++) addIp(g_leaderNodes[i].ip);
+    unlockFor(g_peerMutex);
+  }
+
+  int ok = 0, failed = 0;
+  for (auto &ip : ips) {
+    HTTPClient http;
+    http.setConnectTimeout(800);
+    http.setTimeout(1500);
+    if (!http.begin("http://" + ip + "/api/restart")) { failed++; continue; }
+    int code = http.POST("{}");
+    http.end();
+    if (code == 200 || code == 202) ok++; else failed++;
+    vTaskDelay(pdMS_TO_TICKS(40));
+  }
+  // Visible at the default log level when something did not answer: a node that
+  // is off the network must not look like a silent success.
+  if (failed) LOGE("nodes-restart: %d ok, %d failed (of %d known)", ok, failed, (int)ips.size());
+  else        LOGI("nodes-restart: %d ok, %d failed (of %d known)", ok, failed, (int)ips.size());
+  vTaskDelete(nullptr);
+}

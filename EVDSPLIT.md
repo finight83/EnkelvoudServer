@@ -56,8 +56,11 @@ pins but never used (no I2S output was ever installed).
 
 ### EVDCTR
 
-Current build: the **J3 harness** (`EVD_CTR_HARNESS_J3 1`) - rows 4/5/6 of
-each board's right-hand column, which the flip mounting puts face to face.
+Current build: the **J3 harness on rows 7/8/9** (`..._HARNESS_J3 2`) -
+GPIO41/40/39, the trio furthest from the antenna end. Measured A/B over 180 s
+each: rows 4/5/6 gave crc +37 / resync +29,477; rows 7/8/9 gave crc +38 /
+resync +14,678. Same corruption rate, **half the stray-byte noise**, so rows
+7/8/9 is the keeper. Rows 4/5/6 is `..._HARNESS_J3 1`.
 The bench/loose-jumper build uses J1 4/5/6 instead (`..._HARNESS_J3 0`); the
 pin numbers below are the J3 set. Roles are opposite on the same numbers,
 because the CDR owns the other end of each signal:

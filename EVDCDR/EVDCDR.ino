@@ -125,10 +125,15 @@ static const int pinVolumePot = 7;
 #endif
 
 #ifndef EVD_CDR_HARNESS_J3
-#define EVD_CDR_HARNESS_J3 1
+#define EVD_CDR_HARNESS_J3 2
 #endif
 
-#if EVD_CDR_HARNESS_J3
+#if EVD_CDR_HARNESS_J3 == 2
+// Rows 7/8/9 - further from the antenna end, JTAG pins, not strapping.
+static const int pinLinkTx    = 41;   // row 7 on J3  -> CTR GPIO40 (its RX)
+static const int pinLinkRx    = 40;   // row 8 on J3  <- CTR GPIO41 (its TX)
+static const int pinLinkReady = 39;   // row 9 on J3  -> CTR GPIO39 (READY)
+#elif EVD_CDR_HARNESS_J3 == 1
 static const int pinLinkTx    = 1;    // row 4 on J3  -> CTR GPIO4 (its RX)
 static const int pinLinkRx    = 2;    // row 5 on J3  <- CTR GPIO5 (its TX)
 static const int pinLinkReady = 42;   // row 6 on J3  -> CTR GPIO6 (READY)

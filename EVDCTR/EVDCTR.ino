@@ -492,10 +492,14 @@ inline AudioCompatDecision evaluateAudioCompatibility(int declaredProtocolVersio
 //
 // Keep this in step with EVD_CDR_HARNESS_J3 in EVDCDR.ino.
 #ifndef EVD_CTR_HARNESS_J3
-#define EVD_CTR_HARNESS_J3 1
+#define EVD_CTR_HARNESS_J3 2
 #endif
 
-#if EVD_CTR_HARNESS_J3
+#if EVD_CTR_HARNESS_J3 == 2
+static const int pinLinkTx    = 40;   // J3 row 8 -> CDR RX (GPIO40)
+static const int pinLinkRx    = 41;   // J3 row 7 <- CDR TX (GPIO41)
+static const int pinLinkReady = 39;   // J3 row 9  <- CDR READY (GPIO39)
+#elif EVD_CTR_HARNESS_J3 == 1
 static const int pinLinkTx    = 2;    // J3 row 5 -> CDR RX (GPIO2)
 static const int pinLinkRx    = 1;    // J3 row 4 <- CDR TX (GPIO1)
 static const int pinLinkReady = 42;   // J3 row 6  <- CDR READY (GPIO42)

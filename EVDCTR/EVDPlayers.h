@@ -1449,24 +1449,3 @@ inline void handleApiCmdBridge(AsyncWebServerRequest *request, uint8_t *data,
 //  A node that does not answer is counted, not retried: the button is for the
 //  common case of "everything is wedged, reboot the fleet".
 // -----------------------------------------------------------------------------
-static void restartNodesTask(void *) {
-  auto list = snapshotPlayers(millis());
-  int ok = 0, failed = 0, skipped = 0;
-  for (auto &p : list) {
-    if (!p.ip.length()) { skipped++; continue; }
-    HTTPClient http;
-    http.setConnectTimeout(800);
-    http.setTimeout(1500);
-    if (!http.begin("http://" + p.ip + "/api/restart")) { failed++; continue; }
-    int code = http.POST("{}");
-    http.end();
-    if (code == 200 || code == 202) ok++; else failed++;
-    vTaskDelay(pdMS_TO_TICKS(40));
-  }
-  // Visible at the default log level when something went wrong: a node that
-  // does not answer (old firmware without /api/restart) must not look like a
-  // silent success.
-  if (failed) LOGE("nodes-restart: %d ok, %d failed, %d skipped", ok, failed, skipped);
-  else        LOGI("nodes-restart: %d ok, %d failed, %d skipped", ok, failed, skipped);
-  vTaskDelete(nullptr);
-}
