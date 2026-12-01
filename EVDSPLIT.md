@@ -510,7 +510,19 @@ machinery to do the conversion itself:
 - audioRead / resample runs on core 0, the encoder on core 1.
 
 To move the conversion off the source, set **EVD_SRC_PASSTHROUGH 1** in
-`EnvkelvoudSource/EVDBTBluetooth.h`. It calls `setOutputRate(peer)` so the
+`EnkelvoudSource/EVDBTBluetooth.h` (enabled since 2026-12-01). Two things had to
+change for it to work, both in the source firmware:
+
+1. `setOutputRate(peer)` makes the converter identity; without it the resampler
+   stayed at 48 k while the clock moved.
+2. `applyDetectedSourceRate()` / `serviceRateChangeWatchdog()` had been
+   commented out by [restore-resampling]. They are back on under the switch, and
+   the service now takes its target from `getOutputRate()` instead of the
+   detector (`getDetectedInputRate()` returns 0 while unlocked, which made the
+   first version silently clock 44.1 k audio at 48 k - an 8.8 % pitch error).
+
+Measured with a PC peer: `I2S rate change: 48000 -> 44100 Hz`, coder
+`in=44,098 Hz`, players 50.1 pkt/s with zero concealment over 60 s. It calls `setOutputRate(peer)` so the
 converter goes identity and `applyDetectedSourceRate()` moves the I2S clock to
 the native rate. It is off by default because the clock domain feeding the coder
 board changes and that needs a listening test - the previous attempt at this was

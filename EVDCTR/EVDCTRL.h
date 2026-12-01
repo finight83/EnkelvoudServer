@@ -1394,6 +1394,12 @@ static const char EVDCTRL_HTML[] PROGMEM = R"HTML(<!DOCTYPE html>
     var currentSubTab = 'adv-encoding';
     var playbackMode  = 'off';
     var currentSource = 'BT';
+    // [recorder-missed-ticks] Module scope: generateRecordReport() is a
+    // top-level function with (samples, allLogs) parameters, so a counter
+    // declared inside startRecording() is not visible to it. That mistake
+    // broke report generation with "missedTicks is not defined".
+    var recMissedTicks = 0;
+
     var zonesData     = [];
     var zonesKey      = '';
     var playersData   = [];
@@ -2881,10 +2887,7 @@ static const char EVDCTRL_HTML[] PROGMEM = R"HTML(<!DOCTYPE html>
       var currentLogSeq = 0;
       var finished      = false;
       var inFlight      = false;   // one fetch set at a time — see tick()
-    var missedTicks   = 0;       // [recorder-missed-ticks] ticks whose fetch set
-                                 // had not finished yet; those seconds have no
-                                 // sample, which is what makes a recording look
-                                 // "1.379 s interval" when the server was busy.
+    recMissedTicks = 0;          // [recorder-missed-ticks] see module scope
 
       function fetchJson(url) {
         var ctrl = null;
@@ -2944,7 +2947,7 @@ static const char EVDCTRL_HTML[] PROGMEM = R"HTML(<!DOCTYPE html>
         // (ENOMEM). Serial awaits cap the server-side peak to one response
         // String at a time; the inFlight guard prevents the next tick
         // from stacking on top if a fetch is slow.
-        if (inFlight) { missedTicks++; return; }
+        if (inFlight) { recMissedTicks++; return; }
         inFlight = true;
 
         (async function () {
@@ -3097,11 +3100,11 @@ static const char EVDCTRL_HTML[] PROGMEM = R"HTML(<!DOCTYPE html>
       lines.push('Duration:   ' + recDur.toFixed(1) + 's (nominal ' + _nominalS.toFixed(1) + 's)');
       lines.push('Interval:   ' + recInterval.toFixed(3) + 's (nominal 1.000s)');
       lines.push('Samples:    ' + samples.length);
-      if (missedTicks > 0) {
+      if (recMissedTicks > 0) {
         // [recorder-missed-ticks] A tick is skipped when the previous fetch set
         // has not returned yet (slow server, OTA in flight, background tab).
         // Say so: otherwise the widened interval reads like a sampling bug.
-        lines.push('Missed:     ' + missedTicks + ' tick(s) - fetch set overran the'
+        lines.push('Missed:     ' + recMissedTicks + ' tick(s) - fetch set overran the'
                    + ' 1 s cadence (server busy or tab throttled)');
       }
       lines.push('');
