@@ -494,3 +494,44 @@ recreate rooms and drag every node again. Now:
 A server that already has rooms is never overwritten. The node registration
 itself still comes from the nodes (they re-register on the leader), which is why
 the beacon already carried the fleet list.
+
+## Resampling: where it happens, and the passthrough switch
+
+Today the source board resamples the peer rate to a fixed 48 kHz and the coder
+board's stage-1 resampler only corrects drift. The coder board already has the
+machinery to do the conversion itself:
+
+- stage 1 ratio = measured input rate / 48000, stage 2 = 48000 / opus rate
+- the estimator is already burst-tolerant: a 30-52 kHz sanity band, a
+  byte-counter fast commit for genuine changes, multi-window debounce before a
+  rate is accepted, and EMA smoothing inside tolerance. A short "looks like
+  32 kHz" artefact while a PC negotiates cannot commit; a real 44.1 <-> 48
+  change commits in a few windows.
+- audioRead / resample runs on core 0, the encoder on core 1.
+
+To move the conversion off the source, set **EVD_SRC_PASSTHROUGH 1** in
+`EnvkelvoudSource/EVDBTBluetooth.h`. It calls `setOutputRate(peer)` so the
+converter goes identity and `applyDetectedSourceRate()` moves the I2S clock to
+the native rate. It is off by default because the clock domain feeding the coder
+board changes and that needs a listening test - the previous attempt at this was
+reverted when the single-board S3 was at 76-91 % CPU and chased the peer
+crystal; the coder board now sits at ~34 %/25 %.
+
+## PCM1808 (AUX ADC) on the coder board
+
+Wired to the coder board's open J1 edge (the side away from the transport
+board). Slaves to this board: it supplies the 12.288 MHz system clock.
+
+| PCM1808 pin | Coder GPIO | J1 row |
+|---|---|---|
+| SCK (SCKI, 12.288 MHz in) | GPIO9 | 15 |
+| BCK | GPIO10 | 16 |
+| LRC | GPIO11 | 17 |
+| OUT (DOUT) | GPIO12 | 18 |
+| FMT, MD1, MD0 | GND | - |
+| +5V, GND | 5 V rail, ground | - |
+| 3.3V | measure: LDO output or supply | - |
+
+Bring-up lives in `setup_aux_adc()` (EVDAudio.h) on `I2S_NUM_1`, master, 48 kHz,
+32-bit frames with MCLK out, behind `EVD_HAS_AUX_ADC` (default 0 so nothing is
+driven until the board is attached).

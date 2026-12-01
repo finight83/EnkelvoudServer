@@ -981,6 +981,38 @@ inline void setup_i2s_in() {
   LOGI("  I2S in -> BCLK:%d LRC:%d DIN:%d", pinBtBclk, pinBtLrc, pinBtDin);
 }
 
+// ---- Optional AUX ADC (PCM1808) on the second I2S port ---------------------
+// [aux-adc] Master, 48 kHz, 32-bit frames (the PCM1808 puts 24 bits in them).
+// SCKI comes out of MCLK at 256 x fs = 12.288 MHz. Nothing calls this unless
+// EVD_HAS_AUX_ADC is 1, so the BT path is untouched until the board is wired.
+#if EVD_HAS_AUX_ADC
+inline bool setup_aux_adc() {
+  i2s_config_t cfg = {
+      .mode = (i2s_mode_t)(I2S_MODE_MASTER | I2S_MODE_RX),
+      .sample_rate = SOURCE_SAMPLE_RATE,
+      .bits_per_sample = I2S_BITS_PER_SAMPLE_32BIT,
+      .channel_format  = I2S_CHANNEL_FMT_RIGHT_LEFT,
+      .communication_format = I2S_COMM_FORMAT_STAND_I2S,
+      .intr_alloc_flags = ESP_INTR_FLAG_LEVEL1,
+      .dma_buf_count = 8, .dma_buf_len = 256,
+      .use_apll = true, .tx_desc_auto_clear = false, .fixed_mclk = 0
+  };
+  if (i2s_driver_install(I2S_NUM_1, &cfg, 0, NULL) != ESP_OK) {
+    LOGE("aux adc: i2s_driver_install() failed"); return false;
+  }
+  i2s_pin_config_t pins = {
+      .mck_io_num = pinAuxSck,
+      .bck_io_num = pinAuxBck, .ws_io_num = pinAuxLrc,
+      .data_out_num = I2S_PIN_NO_CHANGE, .data_in_num = pinAuxDin
+  };
+  if (i2s_set_pin(I2S_NUM_1, &pins) != ESP_OK) {
+    LOGE("aux adc: i2s_set_pin() failed"); return false;
+  }
+  LOGI("  AUX ADC -> SCK:%d BCK:%d LRC:%d DIN:%d", pinAuxSck, pinAuxBck, pinAuxLrc, pinAuxDin);
+  return true;
+}
+#endif
+
 // ---- Audio read task -------------------------------------------------------
 inline void audioReadTask(void *param) {
   (void)param;

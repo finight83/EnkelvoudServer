@@ -148,6 +148,21 @@ static const int pinLinkReady = 6;
 #define CHANNELS                2
 #define OPUS_BITRATE            96000
 #define OPUS_MAX_PACKET_BYTES   1024
+// [aux-adc-pins] PCM1808 analog->digital board (AUX in), wired to the coder
+// board's open J1 edge. These are the holes to solder, counted from the
+// antenna end: row 15 = GPIO9 (SCKI), 16 = GPIO10 (BCK), 17 = GPIO11 (LRC),
+// 18 = GPIO12 (DOUT). The module runs in slave mode (FMT/MD1/MD0 -> GND) and
+// takes its 12.288 MHz system clock from this board on SCKI.
+//
+// Off by default: nothing is driven until the ADC is actually attached.
+#ifndef EVD_HAS_AUX_ADC
+#define EVD_HAS_AUX_ADC 0
+#endif
+static const int pinAuxSck = 9;    // J1 row 15 -> PCM1808 SCK  (12.288 MHz)
+static const int pinAuxBck = 10;   // J1 row 16 -> PCM1808 BCK
+static const int pinAuxLrc = 11;   // J1 row 17 -> PCM1808 LRC
+static const int pinAuxDin = 12;   // J1 row 18 <- PCM1808 OUT (DOUT)
+
 #define I2S_PORT_IN             I2S_NUM_0
 #define I2S_PORT_OUT            I2S_NUM_1
 #define I2S_READ_CHUNK_BYTES    1024
