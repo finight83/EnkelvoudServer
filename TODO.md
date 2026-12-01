@@ -30,36 +30,27 @@ ear** and must be checked before trusting them:
    is replaced, cut the copies back to one and confirm the player still shows
    50 pkt/s with no concealment.
 
-## 1. Coder-board OTA over the link — PARTIALLY WORKING (~85 %)
+## 1. ~~Coder-board OTA over the link~~ - WORKS
 
-- **Files:** `EVDCDR/EVDFwUpd.h`, `EVDCTR/EVDOTA.h` (`otaPushToCdr`), `EVDCTR/EVDRoutes.h`.
-- **Now:** BEGIN works, the partition erase completes, the transfer proceeds at
-  ~7 KB/s (flash-erase bound) and reaches ~85 % before failing. The running
-  image is never damaged — `Update.end()` only runs on a complete, CRC-correct
-  image, so a failed transfer leaves the old firmware bootable.
-- **Fixed in this pass (keep these):**
-  - TX queue depth 6 -> 16: the 6-deep queue stayed full of the 3x audio
-    copies, so OTA ACKs were silently dropped and the sender waited out its
-    full timeout for an ack that never left.
-  - `cdrFwSendAck()` now blocks until the ack is queued (was fire-and-forget).
-  - The coder board also ACKs as soon as its write queue drains, not only every
-    8 chunks — that removed the "sender waiting for 4500, receiver holding 4500
-    but silent until 8000" deadlock.
-  - The sender continuously rewinds to the receiver's accepted offset instead
-    of waiting for the window timeout.
-  - Audio sending is skipped while a transfer is open (firmware takes priority).
-- **Last failure seen:** either "short read from spool" at ~85 % (the LittleFS
-  read returns 0 while `off < size`; the seek diagnostics did not print) or
-  "coder board stopped acknowledging". A reopen-on-resync attempt caused a
-  transport-board reboot and was reverted.
-- **Next steps:**
-  1. Log `f.position()` / `f.size()` on the failing read (the LOGE is in place;
-     it did not fire, which suggests the failure is on the ack path, not the
-     file).
-  2. Try 4 KB chunks: the transfer is bound by one 4 KB sector erase (~500 ms),
-     so batching may not help, but it halves the frame count.
-  3. Consider `esp_ota_write` directly instead of the Arduino `Update` layer.
-- **Until then:** USB flashing remains the supported way to update EVDCDR.
+Full image (1,277,376 B) streamed to the coder board, CRC-checked, rebooted, link
+back up, player at 50.2 pkt/s. ~3 minutes, ~7 KB/s (flash-erase bound).
+
+Three separate bugs had to go, in this order:
+
+1. **ACK starvation** - the 6-deep link TX queue was permanently full of the
+   three audio copies, so `cdrFwSendAck()` (fire-and-forget) silently dropped
+   acks and the sender waited out its full timeout. Fixed with `EVD_LINK_TXQ_DEPTH
+   16`, a blocking ack, and an ack as soon as the write queue drains.
+2. **Spool read/send desync** (the real "short read from spool") - a failed
+   `evdLinkSend` still consumed 500 B from the file, so every retry advertised
+   the wrong offset and the position ran ahead of `off` (observed: off
+   1,276,376 / pos 1,277,376). Fixed by seeking back to `off` before retrying.
+3. **Single-frame control loss** - BEGIN/END are single frames; one queue-full
+   at the finish killed an otherwise perfect transfer. Both now go through
+   `otaSendControl()` which retries for up to ~1 s.
+
+Also still in place: audio is suppressed while a transfer is open, and the
+sender continuously rewinds to the receiver's accepted offset.
 
 ## 2. ~~Link loses frames (hardware)~~ - RESOLVED by the soldered harness
 

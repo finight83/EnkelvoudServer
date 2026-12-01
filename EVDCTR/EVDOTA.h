@@ -549,6 +549,18 @@ static bool otaWaitFwAck(uint32_t wantAtLeast, uint8_t wantStatus, uint32_t time
   return false;
 }
 
+
+// [fw-control-must-send] BEGIN and END are single frames: losing one ends the
+// transfer even though every data byte arrived. The link TX queue is shared
+// with the audio path, so retry until the frame is accepted (bounded ~1 s).
+static bool otaSendControl(const uint8_t *buf, size_t len) {
+  for (int i = 0; i < 100; i++) {
+    if (evdLinkSend(EVD_LINK_T_FW, buf, (uint16_t)len)) return true;
+    vTaskDelay(pdMS_TO_TICKS(10));
+  }
+  return false;
+}
+
 static bool otaPushToCdr(const OtaFile &file, String &errOut) {
   if (file.path.length() == 0) { errOut = "cdr spool file missing"; return false; }
   File f = LittleFS.open(file.path, "r");
@@ -585,7 +597,7 @@ static bool otaPushToCdr(const OtaFile &file, String &errOut) {
   b[4] = (uint8_t)((total >> 24) & 0xFF);
   b[5] = (uint8_t)(crc & 0xFF);
   b[6] = (uint8_t)((crc >> 8) & 0xFF);
-  if (!evdLinkSend(EVD_LINK_T_FW, b, sizeof(b))) {
+  if (!otaSendControl(b, sizeof(b))) {
     f.close(); errOut = "link TX queue full (BEGIN)"; return false;
   }
   // Update.begin() erases the whole OTA partition on the coder board, so the
@@ -628,11 +640,12 @@ static bool otaPushToCdr(const OtaFile &file, String &errOut) {
     buf[3] = (uint8_t)((off >> 16) & 0xFF);
     buf[4] = (uint8_t)((off >> 24) & 0xFF);
     if (!evdLinkSend(EVD_LINK_T_FW, buf, (uint16_t)(n + 5))) {
-      static uint32_t dbgLastFail = 0;
-      if (millis() - dbgLastFail > 1000) {
-        dbgLastFail = millis();
-        LOGE("OTA cdr: TX queue full at off %u (ack %u)", (unsigned)off, (unsigned)g_fwAckOffset);
-      }
+      // [fw-chunk-rewind] The read already consumed n bytes from the spool, so
+      // a retry MUST put them back before looping: without this the file
+      // position ran ahead of the offset being advertised, every queued chunk
+      // was mislabelled, and the transfer ended in "short read from spool"
+      // (observed: off 1276376, pos 1277376 after two queue-full retries).
+      f.seek(off);
       vTaskDelay(pdMS_TO_TICKS(2));          // let the TX queue drain
       continue;
     }
@@ -668,7 +681,7 @@ static bool otaPushToCdr(const OtaFile &file, String &errOut) {
   e[0] = EVD_FW_SUB_END;
   e[1] = (uint8_t)(crc & 0xFF);
   e[2] = (uint8_t)((crc >> 8) & 0xFF);
-  if (!evdLinkSend(EVD_LINK_T_FW, e, sizeof(e))) { errOut = "link TX queue full (END)"; return false; }
+  if (!otaSendControl(e, sizeof(e))) { errOut = "link TX queue full (END)"; return false; }
   if (!otaWaitFwAck(total, EVD_FW_STATUS_OK, 10000)) {
     errOut = "coder board rejected the image (crc or flash error)";
     return false;
