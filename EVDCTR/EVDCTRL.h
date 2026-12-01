@@ -1825,7 +1825,12 @@ static const char EVDCTRL_HTML[] PROGMEM = R"HTML(<!DOCTYPE html>
     function latClass(ms) { return 'node-lat' + (ms >= 250 ? ' bad' : (ms >= 80 ? ' warn' : '')); }
     function latencyHtml(ms) {
       if (typeof ms !== 'number' || ms < 0) return '<span class="node-lat" title="no stats yet">&mdash;</span>';
-      return '<span class="' + latClass(ms) + '" title="reported latency">' + Math.round(ms) + ' ms</span>';
+      // [node-lat-is-transit] This number is the audio TRANSIT time: capture on
+      // the coder board to arrival at the node, derived from the server clock.
+      // It is NOT the playout buffer, which is what Advanced > Encoding >
+      // Buffer (ms) sets. Say so, or the two get compared and the buffer looks
+      // like it is being ignored.
+      return '<span class="' + latClass(ms) + '" title="audio transit: capture on the coder board to arrival here (not the playout buffer)">' + Math.round(ms) + ' ms</span>';
     }
     function paintNodeLatency() {
       var chips = document.querySelectorAll('.node-chip[data-ip]');
