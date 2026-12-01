@@ -121,7 +121,7 @@ static const int pinVolumePot = 7;
 // makes sense on a known-bad wire: it costs that many times the link bandwidth
 // and competes with the OTA path.
 #ifndef EVD_AUDIO_COPIES
-#define EVD_AUDIO_COPIES 1
+#define EVD_AUDIO_COPIES 2
 #endif
 
 #ifndef EVD_CDR_HARNESS_J3
