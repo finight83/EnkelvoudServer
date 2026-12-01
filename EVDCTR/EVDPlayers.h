@@ -33,6 +33,39 @@ inline void setupReceiverLink() {
 // poll's "CMD:GET_BT_DEVICES\n" on the wire, and the source board's UART
 // parser drops both. The same uartMutex guards handleReceiverLink()'s
 // BT_JSON| and LOG| branches, so it already exists at boot.
+// [src-uart-watchdog] Recover the upstream control link automatically.
+// The heartbeat is the source board's own status line; if nothing at all has
+// arrived for SILENCE_MS the link is dead even though the audio path (I2S) is
+// fine. Re-install UART2 under the same mutex the senders use, at most once
+// every RETRY_MS so a genuinely absent module cannot spin the driver.
+inline void watchdogReceiverLink() {
+  static uint32_t lastTryMs = 0;
+  const uint32_t now = millis();
+  const uint32_t SILENCE_MS = 20000;
+  const uint32_t RETRY_MS   = 30000;
+  if (now < 30000) return;                       // let boot settle
+  // [src-uart-watchdog-gated] The server only polls the upstream module while
+  // /api/source/info has been requested recently (see the GET_BT_DEVICES gate
+  // in loop()). Outside that window the module has nothing to answer, so
+  // "silence" is expected and re-installing the UART would be pure churn.
+  if ((uint32_t)(now - gLastSourceInfoRequestMs) > 15000) return;
+  const bool silent = (g_srcUartLastRxMs == 0) ||
+                      ((uint32_t)(now - g_srcUartLastRxMs) > SILENCE_MS);
+  if (!silent) return;
+  if (lastTryMs && (uint32_t)(now - lastTryMs) < RETRY_MS) return;
+  lastTryMs = now;
+  LOGE("src-uart: silent %lus, re-installing UART2 (RX=%d TX=%d)",
+       (unsigned long)((g_srcUartLastRxMs == 0) ? now / 1000
+                                                : (now - g_srcUartLastRxMs) / 1000),
+       pinSrcUartRx, pinSrcUartTx);
+  if (lockFor(uartMutex, 200)) {
+    receiverUart.recover(115200, SERIAL_8N1, pinSrcUartRx, pinSrcUartTx);
+    unlockFor(uartMutex);
+  } else {
+    receiverUart.recover(115200, SERIAL_8N1, pinSrcUartRx, pinSrcUartTx);
+  }
+}
+
 inline void sendReceiverSourceCommand(const String &source) {
   if (!receiverUart) return;
   if (!lockFor(uartMutex, 50)) return;

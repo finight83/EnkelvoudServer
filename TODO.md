@@ -93,13 +93,18 @@ sender continuously rewinds to the receiver's accepted offset.
 - `EVD_LINK_T_HELLO` removed (unused), `g_linkSelfTestOk` removed (it was set to
   true unconditionally and reported as a test result).
 
-## 8. Source-board UART has no recovery path
+## 8. ~~Source-board UART recovery~~ - DONE
 
-- **File:** `EVDCTR/EVDMain.h` (the 5 s `GET_BT_DEVICES` poll).
-- An auto-swap of TX/RX was removed because it flipped during idle periods and
-  broke a working link. A reversed pair now simply stays silent.
-- If wanted: re-add a swap that only flips while polling is active and locks on
-  the first byte received.
+- `watchdogReceiverLink()` (EVDPlayers.h, called from loop()): if the upstream
+  module has been silent for 20 s **while the server is still polling it**, the
+  UART is torn down and re-installed (`uart_driver_delete` + `begin`), at most
+  once per 30 s. Verified: log shows `src-uart: silent 20s, re-installing UART2
+  (RX=9 TX=10)` and the link came back with heartbeat age 114 ms.
+- The watchdog is gated on the same 15 s `/api/source/info` activity window as
+  the `GET_BT_DEVICES` poll, so an idle dashboard does not cause endless
+  re-installs of an idle link.
+- Why it wedges in the first place is still unknown; the watchdog converts it
+  from "dead until reboot" into a 20 s blip.
 
 ## 9. ~~USB failure surface~~ — DONE (API) / dashboard still open
 
@@ -129,3 +134,17 @@ sender continuously rewinds to the receiver's accepted offset.
 - `.gitignore` covers `build/`, `__pycache__/`, `*.pyc`, `_extracted.html` and
   Windows editor `*.tmpdir` leftovers.
 - `build_opt.h` must stay comment-free on both boards.
+
+## 12. Recorder: missed ticks are now reported
+
+`startRecording()` keeps a `missedTicks` counter and the report prints
+`Missed: N tick(s)` when a fetch set overran the 1 s cadence (busy server, OTA
+in flight, throttled tab). The widened "Interval" line was being read as a
+sampling bug; it is a gap, not a stretch.
+
+## 13. Report copy: no more hardcoded baud
+
+The link verdict said "check ground and wire length at **3 Mbaud**" while the
+link runs at 2. Now baud-agnostic. The `CDR offline` pill and the EVDSPLIT
+wiring section were updated from the old 4-4/5-5/6-6 harness to the current
+J3 rows 4/5/6 (GPIO1/2/42) + GND.

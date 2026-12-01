@@ -173,6 +173,16 @@ class SourceUart {
     }
     return -1;
   }
+  // [src-uart-recover] The upstream module's UART can wedge (pad mux lost, peer
+  // reset mid-frame, driver stuck). Nothing used to retry, so the control link
+  // stayed dead until a board reset while audio kept flowing over I2S.
+  void recover(uint32_t baud, uint32_t cfg, int rxPin, int txPin) {
+    uart_driver_delete(UART_NUM_2);
+    _ready = false;
+    vTaskDelay(pdMS_TO_TICKS(20));
+    begin(baud, cfg, rxPin, txPin);
+    g_srcUartLastRxMs = millis();
+  }
   void flush() { uart_wait_tx_done(UART_NUM_2, pdMS_TO_TICKS(50)); }
   size_t write(uint8_t b) {
     return (uart_write_bytes(UART_NUM_2, (const char *)&b, 1) == 1) ? 1 : 0;

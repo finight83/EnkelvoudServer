@@ -1035,7 +1035,7 @@ static const char EVDCTRL_HTML[] PROGMEM = R"HTML(<!DOCTYPE html>
         <span class="stat-pill" id="cdr-core1" style="display:none" title="Coder board (EVDCDR) core 1 CPU load">CDR C1 n/a</span>
         <span class="stat-pill" id="cdr-psram" style="display:none" title="Coder board 8 MB PSRAM used">CDR PSRAM n/a</span>
         <span class="stat-pill" id="cdr-ram" style="display:none" title="Coder board (EVDCDR) internal heap used">CDR RAM n/a</span>
-        <span class="stat-pill" id="cdr-offline" style="display:none" title="The coder board is not answering on the link. Check its power and the 3-wire link (pin-to-pin 4-4, 5-5, 6-6, plus GND).">CDR offline</span>
+        <span class="stat-pill" id="cdr-offline" style="display:none" title="The coder board is not answering on the link. Check its power and the 4-wire link (J3 rows 4/5/6 = GPIO1/2/42, plus GND on row 22).">CDR offline</span>
         <span class="stat-pill" id="link-pill" style="display:none" title="Coder board link status">Link</span>
             <!-- [no-ps-pill] PS% removed: PSRAM is not part of the audio or heap
                  budget the operator acts on, and it cost a slot the C0/C1/RAM/
@@ -2880,6 +2880,10 @@ static const char EVDCTRL_HTML[] PROGMEM = R"HTML(<!DOCTYPE html>
       var currentLogSeq = 0;
       var finished      = false;
       var inFlight      = false;   // one fetch set at a time — see tick()
+    var missedTicks   = 0;       // [recorder-missed-ticks] ticks whose fetch set
+                                 // had not finished yet; those seconds have no
+                                 // sample, which is what makes a recording look
+                                 // "1.379 s interval" when the server was busy.
 
       function fetchJson(url) {
         var ctrl = null;
@@ -2939,7 +2943,7 @@ static const char EVDCTRL_HTML[] PROGMEM = R"HTML(<!DOCTYPE html>
         // (ENOMEM). Serial awaits cap the server-side peak to one response
         // String at a time; the inFlight guard prevents the next tick
         // from stacking on top if a fetch is slow.
-        if (inFlight) return;
+        if (inFlight) { missedTicks++; return; }
         inFlight = true;
 
         (async function () {
@@ -3092,6 +3096,13 @@ static const char EVDCTRL_HTML[] PROGMEM = R"HTML(<!DOCTYPE html>
       lines.push('Duration:   ' + recDur.toFixed(1) + 's (nominal ' + _nominalS.toFixed(1) + 's)');
       lines.push('Interval:   ' + recInterval.toFixed(3) + 's (nominal 1.000s)');
       lines.push('Samples:    ' + samples.length);
+      if (missedTicks > 0) {
+        // [recorder-missed-ticks] A tick is skipped when the previous fetch set
+        // has not returned yet (slow server, OTA in flight, background tab).
+        // Say so: otherwise the widened interval reads like a sampling bug.
+        lines.push('Missed:     ' + missedTicks + ' tick(s) - fetch set overran the'
+                   + ' 1 s cadence (server busy or tab throttled)');
+      }
       lines.push('');
 
       // ---- Source board (from the last /api/source/info poll) ----------
@@ -3251,7 +3262,7 @@ static const char EVDCTRL_HTML[] PROGMEM = R"HTML(<!DOCTYPE html>
           lines.push('Verdict:     CDR dropped offline ' + offlineEvents + ' time(s) - power/link instability');
         } else if (crcDelta > 0) {
           lines.push('Verdict:     ' + crcDelta + ' corrupted frame(s) in ' + Math.round(recDur) +
-                     ' s - real link corruption; check ground and wire length at 3 Mbaud');
+                     ' s - real link corruption; check the ground return and wire length');
         } else if (cdrFirst && rstDelta > 0) {
           var rxTot = (Number(cdrLast.rxBytes) || 0) - (Number(cdrFirst.rxBytes) || 0);
           var pct   = (rxTot > 0) ? (100 * rstDelta / rxTot) : 0;

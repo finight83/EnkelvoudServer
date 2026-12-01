@@ -472,7 +472,7 @@ inline AudioCompatDecision evaluateAudioCompatibility(int declaredProtocolVersio
 // [pins-moved-to-cdr] The Bluetooth I2S input (15/16/17) and the volume pot
 // (GPIO7) live on EVDCDR now. This board keeps only what it still owns:
 //
-// [link-pins-straight] The harness is wired pin-to-pin: CDR 4-4, 5-5, 6-6.
+// [link-pins-straight] The harness is wired row-to-row: see [harness-layout] below.
 // The CDR keeps its roles (4 = RX, 5 = TX, 6 = READY), so this board must
 // take the OPPOSITE roles on the same numbers:
 //

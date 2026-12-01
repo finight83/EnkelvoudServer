@@ -56,14 +56,17 @@ pins but never used (no I2S output was ever installed).
 
 ### EVDCTR
 
-The harness is **pin-to-pin: CDR 4-4, 5-5, 6-6**. Roles are opposite on the
-same numbers, because the CDR owns the other end of each signal:
+Current build: the **J3 harness** (`EVD_CTR_HARNESS_J3 1`) - rows 4/5/6 of
+each board's right-hand column, which the flip mounting puts face to face.
+The bench/loose-jumper build uses J1 4/5/6 instead (`..._HARNESS_J3 0`); the
+pin numbers below are the J3 set. Roles are opposite on the same numbers,
+because the CDR owns the other end of each signal:
 
 | GPIO | Direction | Function |
 |---|---|---|
-| 4 | out | link TX -> CDR GPIO4 (its RX) |
-| 5 | in | link RX <- CDR GPIO5 (its TX) |
-| 6 | in | link READY <- CDR GPIO6 (beacon) |
+| 1 | in | link RX <- CDR GPIO1 (its TX) |
+| 2 | out | link TX -> CDR GPIO2 (its RX) |
+| 42 | in | link READY <- CDR GPIO42 (beacon) |
 | 9 / 10 | — | source-board UART (telemetry + CMD) |
 | 19 / 20 | — | USB D- / D+ (UAC device) |
 | 21 | in | factory reset |
@@ -71,13 +74,13 @@ same numbers, because the CDR owns the other end of each signal:
 GPIO7 (pot) and 15/16/17 (the old BT I2S + first link choice) are free here.
 4/5/6 were the unused DAC declarations in the merged firmware.
 
-Wires run straight across (4-4, 5-5, 6-6) plus a common ground; the crossing
-happens in firmware, not in the harness. Keep the link wires short (< 30 cm)
-at 3 Mbaud.
+Wires run straight across (1-1, 2-2, 42-42) plus a common ground on row 22;
+the crossing happens in firmware, not in the harness. J3 carries no power
+pins, so a stray bridge cannot reach 5 V. Keep the link wires short.
 
 ## Link
 
-One full-duplex UART, **3,000,000 baud, 8N1**, framed:
+One full-duplex UART, **2,000,000 baud, 8N1**, framed:
 
 ```
 A5 5A | ver(1) | type(1) | len(2) | seq(4) | payload(len) | crc16(2)
@@ -146,7 +149,7 @@ to the CDR as PCM, as is DLNA.
 |---|---|
 | `/api/state` shows `cdrOnline:false` | no STATUS frame for 3 s: check link wiring, baud, and CDR power |
 | Audio silent, `cdrOnline:true` | CDR has no I2S clock (source off) or the source is paused |
-| Crackle with `crcErrors` climbing | link wire too long / bad ground at 3 Mbaud |
+| Crackle with `crcErrors` climbing | link wire too long / bad ground return |
 | Dashboard changes never take | `g_linkCfgDirty` not set by that handler, or the CTRL frame is being dropped |
 
 ## Diagnostics: what a recording now covers

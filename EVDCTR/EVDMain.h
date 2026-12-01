@@ -413,6 +413,7 @@ void loop() {
   // [zone-adoption] Self-limiting: returns immediately after the first attempt
   // or once this server already has a room map.
   maybeAdoptZonesFromLeader();
+  watchdogReceiverLink();
   static uint32_t lastRawDroppedTotal  = 0;
   static uint32_t lastOpusEncodedTotal = 0;
   static uint32_t lastOpusDroppedTotal = 0;
