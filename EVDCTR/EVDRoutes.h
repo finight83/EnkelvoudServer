@@ -450,6 +450,19 @@ server.on("/api/ota/cdr/apply", HTTP_POST, [](AsyncWebServerRequest *request) {
   // the network pulls this from the leader once and adopts it, so the user does
   // not have to recreate the same rooms and drag the same nodes onto every new
   // board.
+  // [nodes-restart] Reboot every registered node. Human-triggered, so the work
+  // runs in a short-lived task: five POSTs at ~1 s each must not stall the
+  // AsyncTCP task that also serves the dashboard.
+  server.on("/api/nodes/restart", HTTP_POST, rejectEmptyBodyPost, nullptr,
+    [](AsyncWebServerRequest *request, uint8_t *, size_t, size_t, size_t) {
+      TaskHandle_t h = nullptr;
+      if (xTaskCreate(restartNodesTask, "rstNodes", 4096, nullptr, 2, &h) != pdPASS) {
+        request->send(503, "application/json", "{\"ok\":false,\"error\":\"no task\"}");
+        return;
+      }
+      request->send(202, "application/json", "{\"ok\":true,\"queued\":true}");
+    });
+
   server.on("/api/zones/raw", HTTP_GET, [](AsyncWebServerRequest *request) {
     if (!lockFor(zonesMutex, 50)) {
       request->send(503, "text/plain", "");

@@ -919,9 +919,9 @@ static const char EVDCTRL_HTML[] PROGMEM = R"HTML(<!DOCTYPE html>
         <div class="control-card" style="margin-bottom: 16px;">
           <button type="button" class="acc-head" onclick="toggleServerList()" style="padding:6px 0;">
             <span style="font-size:.8rem;font-weight:600;color:var(--text-muted);">Servers</span>
-            <span class="acc-arrow" id="srv-arrow">&#9662;</span>
+            <span class="acc-arrow" id="srv-arrow" style="transform:rotate(180deg)">&#9662;</span>
           </button>
-          <div id="serverListWrap">
+          <div id="serverListWrap" style="display:none">
             <div id="serverList" style="display:flex;flex-direction:column;gap:6px;"></div>
             <div class="muted" id="srv-state" style="font-size:0.75rem;margin-top:6px;"></div>
           </div>
@@ -1135,6 +1135,7 @@ static const char EVDCTRL_HTML[] PROGMEM = R"HTML(<!DOCTYPE html>
 <div class="zone-action-bar" style="margin-top:6px;">
         <button type="button" class="btn-glass" onclick="openUpdateWizard()" title="Upload firmware and pick targets">Update</button>
         <button type="button" class="btn-glass" id="acc-ana-btn" title="Record up to 10 minutes of diagnostics">Analyse</button>
+        <button type="button" class="btn-glass" id="restartNodesBtn" onclick="restartAllNodes()" title="Reboot every connected node">Restart Nodes</button>
       </div>
       
       
@@ -4254,6 +4255,17 @@ static const char EVDCTRL_HTML[] PROGMEM = R"HTML(<!DOCTYPE html>
     // ====================================================================
     //  [dashboard-cleanup] Advanced accordion, DLNA toggle, server list
     // ====================================================================
+    // [nodes-restart] Ask the server to reboot every registered node.
+    window.restartAllNodes = async function () {
+      if (!confirm('Restart every connected node?')) return;
+      var b = $('restartNodesBtn');
+      if (b) b.disabled = true;
+      var r = await api('/api/nodes/restart', 'POST', {}, { silent: true });
+      if (b) b.disabled = false;
+      toast(r && r.ok ? 'Restart sent to the nodes' : 'Restart request failed',
+            r && r.ok ? 'ok' : 'err');
+    };
+
     window.accToggle = function (id) {
       var keys = ['enc', 'net'];
       for (var i = 0; i < keys.length; i++) {
