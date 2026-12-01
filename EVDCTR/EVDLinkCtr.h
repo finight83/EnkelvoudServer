@@ -168,13 +168,34 @@ static bool     g_cdrClockOffsetValid = false;
 
 inline uint32_t ctrBridgeCdrStamp(uint32_t cdrMs, uint32_t rxMs) {
   const int32_t raw = (int32_t)(rxMs - cdrMs);   // epoch difference + transit
+  // [bridge-min-filter] The epoch difference between the two boards is a
+  // constant (both are free-running millis counters) and every millisecond
+  // added to `raw` is queueing or bus delay, never a negative. The old 1/64
+  // EMA converged to the MEAN, so the reference absorbed whatever delay the
+  // system happened to have at boot: after a restart the same audio could
+  // report 5 ms or 55 ms depending on which frame seeded it, and because the
+  // players size their queue from (buffer - transit), a phantom 50 ms also
+  // stole 2-3 frames of buffer and made stutter more likely.
+  //
+  // A minimum over the last second (50 frames) is the right estimator: it
+  // locks onto the fastest frame, which is the closest thing to the true offset
+  // that exists. Crystal drift is still followed, because the window keeps
+  // rolling.
+  static int32_t g_bridgeRing[48];
+  static int     g_bridgeIdx = 0;
+  static int     g_bridgeCount = 0;
   if (!g_cdrClockOffsetValid) {
     g_cdrClockOffsetMs    = raw;
     g_cdrClockOffsetValid = true;
   } else {
-    // Track slowly (+-1/64) so a single jittery frame cannot shift playout,
-    // but a real drift is followed within a few seconds.
-    g_cdrClockOffsetMs += (raw - g_cdrClockOffsetMs) / 64;
+    g_bridgeRing[g_bridgeIdx] = raw;
+    g_bridgeIdx = (g_bridgeIdx + 1) % 48;
+    if (g_bridgeCount < 48) g_bridgeCount++;
+    int32_t best = raw;
+    for (int i = 0; i < g_bridgeCount; i++) {
+      if (g_bridgeRing[i] < best) best = g_bridgeRing[i];
+    }
+    g_cdrClockOffsetMs = best;
   }
   return (uint32_t)((int32_t)cdrMs + g_cdrClockOffsetMs);
 }
