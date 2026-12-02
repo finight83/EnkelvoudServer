@@ -148,3 +148,33 @@ The link verdict said "check ground and wire length at **3 Mbaud**" while the
 link runs at 2. Now baud-agnostic. The `CDR offline` pill and the EVDSPLIT
 wiring section were updated from the old 4-4/5-5/6-6 harness to the current
 J3 rows 4/5/6 (GPIO1/2/42) + GND.
+
+## 14. *** LOOK AT THE GROUND *** (user reminder, 2026-12-02)
+
+Both the link noise and the wedging source UART point at the same thing: the
+ground return between the boards.
+
+- Link stray bytes: **159/s** during a bad window (was ~34/s when the harness
+  was first soldered). CRC bursts arrive in clumps: 23 corrupted frames in 60 s,
+  then 0 for minutes.
+- The source board's control UART wedges and is rescued by the watchdog
+  (`src-uart: silent 49s, re-installing UART2`) roughly every 10 minutes.
+- The I2S BCLK from the source board runs at 1.41 MHz on a 5 cm wire. If its
+  return current shares the link's ground path, that is the injection.
+
+To do: run a dedicated ground from the source board straight to the coder
+board (star point, not shared with the link run), twist the I2S wires with
+their own ground, and re-measure `strayBytes`.
+
+## 15. Delayed audio duplicate needs a wider de-dupe window first
+
+`[audio-copy-delayed]` was tried and reverted: sending the second copy two
+frames AFTER the first (to survive burst noise) made things far worse -
+813 concealed and 15,819 discarded frames in 5 minutes - because the transport
+board de-duplicates only against the LAST frame index (`cdrIdx == g_lastAudioIdx`).
+A copy that arrives two frames late looks like an out-of-order frame, not a
+duplicate.
+
+Prerequisite: keep a small seen-window in `ctrLinkRx` (the last 4-8 frame
+indices) and drop any index already inside it. Only then is a late copy safe.
+Adjacent duplicates (`EVD_AUDIO_COPIES 2`) remain the current setting.
