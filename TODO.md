@@ -166,15 +166,21 @@ To do: run a dedicated ground from the source board straight to the coder
 board (star point, not shared with the link run), twist the I2S wires with
 their own ground, and re-measure `strayBytes`.
 
-## 15. Delayed audio duplicate needs a wider de-dupe window first
+## 15. Delayed audio duplicate - IMPLEMENTED (de-dupe window widened first)
 
-`[audio-copy-delayed]` was tried and reverted: sending the second copy two
-frames AFTER the first (to survive burst noise) made things far worse -
-813 concealed and 15,819 discarded frames in 5 minutes - because the transport
-board de-duplicates only against the LAST frame index (`cdrIdx == g_lastAudioIdx`).
-A copy that arrives two frames late looks like an out-of-order frame, not a
-duplicate.
+Order that works:
 
-Prerequisite: keep a small seen-window in `ctrLinkRx` (the last 4-8 frame
-indices) and drop any index already inside it. Only then is a late copy safe.
-Adjacent duplicates (`EVD_AUDIO_COPIES 2`) remain the current setting.
+1. `ctrAudioIdxDuplicate()` (EVDLinkCtr.h) keeps the last **8** frame indices
+   instead of only the last one. A late copy of a frame already forwarded is
+   dropped; a late copy whose original was lost still gets through.
+2. `[audio-copy-delayed]` (EVDCDR.ino) sends one copy immediately and a second
+   **2 frames (40 ms)** later from a 4-slot ring. A burst now has to span 40 ms
+   to take both copies.
+3. `EVD_AUDIO_COPIES` is back to 1 (the delayed copy is the second one).
+
+Measured over 5 min: 15,002 packets at **50.0/s**, 1 concealed, **16 discarded**
+(the earlier attempt without the window produced 813 concealed and 15,819
+discarded in the same period), crc +0, 30,269 link frames (2 x 50/s).
+
+Still to prove: that it survives a real burst - the 5-minute window that
+validated the plumbing happened to have zero CRC errors.

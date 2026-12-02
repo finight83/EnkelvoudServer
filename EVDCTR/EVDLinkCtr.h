@@ -200,6 +200,26 @@ inline uint32_t ctrBridgeCdrStamp(uint32_t cdrMs, uint32_t rxMs) {
   return (uint32_t)((int32_t)cdrMs + g_cdrClockOffsetMs);
 }
 
+// [audio-dup-window] De-duplicating only against the LAST frame index is enough
+// for back-to-back copies, but not for a copy that arrives a few frames late
+// (the delayed-duplicate scheme): that one would look like an out-of-order
+// frame and be forwarded, where the player discards it in the thousands. Keep
+// the last 8 indices instead, so a late copy of a frame we already took is
+// dropped, while a late copy whose ORIGINAL was lost is still forwarded.
+static uint32_t g_seenAudioIdx[8] = {0xFFFFFFFFu, 0xFFFFFFFFu, 0xFFFFFFFFu,
+                                     0xFFFFFFFFu, 0xFFFFFFFFu, 0xFFFFFFFFu,
+                                     0xFFFFFFFFu, 0xFFFFFFFFu};
+static uint8_t  g_seenAudioPos = 0;
+
+inline bool ctrAudioIdxDuplicate(uint32_t idx) {
+  for (int i = 0; i < 8; i++) {
+    if (g_seenAudioIdx[i] == idx) return true;
+  }
+  g_seenAudioIdx[g_seenAudioPos] = idx;
+  g_seenAudioPos = (uint8_t)((g_seenAudioPos + 1) & 7);
+  return false;
+}
+
 inline void ctrLinkRx(uint8_t type, const uint8_t *payload, uint16_t len, uint32_t seq) {
   if (type == EVD_LINK_T_FW) {
     // [link-fw-ota] The coder board reports how many bytes it has written.
@@ -228,10 +248,10 @@ inline void ctrLinkRx(uint8_t type, const uint8_t *payload, uint16_t len, uint32
                               ((uint32_t)payload[2] << 16) | ((uint32_t)payload[3] << 24);
     const uint32_t cdrIdx   = (uint32_t)payload[4] | ((uint32_t)payload[5] << 8) |
                               ((uint32_t)payload[6] << 16) | ((uint32_t)payload[7] << 24);
+
     // [audio-dup-send] Second/third copy of a frame we already took: ignore it
     // BEFORE the clock bridge so the offset is not trained three times.
-    if (cdrIdx == g_lastAudioIdx) return;
-    g_lastAudioIdx = cdrIdx;
+    if (ctrAudioIdxDuplicate(cdrIdx)) return;
     // [cdr-clock-bridge] Put the stamp on THIS board's clock before it becomes
     // the UDP header timestamp the players schedule against.
     pkt.captured_ms = ctrBridgeCdrStamp(cdrStamp, pkt.rx_ms);

@@ -121,7 +121,7 @@ static const int pinVolumePot = 7;
 // makes sense on a known-bad wire: it costs that many times the link bandwidth
 // and competes with the OTA path.
 #ifndef EVD_AUDIO_COPIES
-#define EVD_AUDIO_COPIES 2
+#define EVD_AUDIO_COPIES 1
 #endif
 
 #ifndef EVD_CDR_HARNESS_J3
@@ -414,6 +414,33 @@ inline void cdrSendAudio(const OpusPacket &pkt) {
   if (sent) {
     g_cdrFramesSent++;
     g_cdrStreaming = true;
+  }
+
+  // [audio-copy-delayed] Back-to-back copies die together in a burst: the
+  // 17:01 recording shows 23 corrupted frames in 60 s arriving in clumps, which
+  // an adjacent duplicate cannot survive. This copy lands 2 frames (40 ms)
+  // later, so a burst has to span 40 ms to take both. Safe only because the
+  // transport board now keeps an 8-deep seen-window: a late copy of a frame it
+  // already forwarded is dropped, and a late copy whose original was lost gets
+  // through.
+  #define EVD_DELAY_COPY_FRAMES 2
+  #define EVD_DELAY_RING        4
+  static uint8_t  g_delayBuf[EVD_DELAY_RING][8 + EVD_LINK_MAX_PAYLOAD];
+  static uint16_t g_delayLen[EVD_DELAY_RING];
+  static uint8_t  g_delayWait[EVD_DELAY_RING];
+  static uint8_t  g_delaySlot = 0;
+
+  for (int i = 0; i < EVD_DELAY_RING; i++) {
+    if (g_delayWait[i] == 0) continue;
+    if (--g_delayWait[i] == 0) {
+      evdLinkSend(EVD_LINK_T_AUDIO, g_delayBuf[i], g_delayLen[i]);
+    }
+  }
+  if (sent && n + 8 <= (int)sizeof(g_delayBuf[0])) {
+    memcpy(g_delayBuf[g_delaySlot], buf, (size_t)(n + 8));
+    g_delayLen[g_delaySlot]  = (uint16_t)(n + 8);
+    g_delayWait[g_delaySlot] = EVD_DELAY_COPY_FRAMES;
+    g_delaySlot = (uint8_t)((g_delaySlot + 1) % EVD_DELAY_RING);
   }
 }
 

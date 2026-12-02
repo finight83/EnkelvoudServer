@@ -263,6 +263,14 @@ static void otaProbeNodes() {
 }
 
 // -- Push to a node ----------------------------------------------------------
+// [ota-force-nodes] Explicit override for the heartbeat guard below. A node
+// streaming from another server (the PC build, for instance) is not in this
+// board's player table, so the guard would refuse to update it even though it
+// is on the network and reachable. Set only from an explicit "force": true in
+// /api/ota/apply - pushing firmware to a node we cannot see is normally a very
+// bad idea, so the default stays refusing.
+static bool g_otaForceNodes = false;
+
 static bool otaPushToNode(const String &ip, const OtaFile &file, String &errOut) {
   // [ota-skip-dead-node] Fast reachability gate.
   {
@@ -272,7 +280,7 @@ static bool otaPushToNode(const String &ip, const OtaFile &file, String &errOut)
     for (auto &p : recent) {
       if (p.ip == ip) { ageMs = millis() - p.lastSeenMs; break; }
     }
-    if (ageMs == 0xFFFFFFFFUL || ageMs > 60000UL) {
+    if (!g_otaForceNodes && (ageMs == 0xFFFFFFFFUL || ageMs > 60000UL)) {
       char buf[96];
       snprintf(buf, sizeof(buf),
                "no recent heartbeat (age %lu s); skipped",
@@ -925,6 +933,10 @@ static void handleOtaApply(AsyncWebServerRequest *request, uint8_t *data,
     return;
   }
 
+  g_otaForceNodes = in["force"] | false;
+  if (g_otaForceNodes) {
+    LOGW("OTA: force=true - heartbeat guard bypassed for this apply");
+  }
   bool doServer = in["server"] | false;
   bool doSource = in["source"] | false;                       // NEW
   std::vector<String> doNodes;
