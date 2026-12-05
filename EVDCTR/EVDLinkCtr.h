@@ -264,6 +264,20 @@ inline void ctrLinkRx(uint8_t type, const uint8_t *payload, uint16_t len, uint32
     (void)seq;
     // Same backpressure rule as the old encoder: dropping the newest frame is
     // better than blocking the link task.
+    // [opus-backlog-cap] A standing queue delays EVERY frame by its own depth.
+    // The 2026-12-05 TV session held 12 frames (240 ms) permanently: arrivals
+    // were bursty, departures were paced, and because the average rates matched
+    // the backlog never drained - every node ran 100 ms late with an empty
+    // queue. Dropping the OLDEST frame when the queue is deep bounds the delay
+    // at a few frames and costs one frame at the peak of a burst, which the
+    // player conceals. Dropping the newest (the old rule) leaves the backlog.
+    #ifndef EVD_OPUS_MAX_BACKLOG
+    #define EVD_OPUS_MAX_BACKLOG 3
+    #endif
+    if (uxQueueMessagesWaiting(opusQueue) > EVD_OPUS_MAX_BACKLOG) {
+      OpusPacket stale;
+      if (xQueueReceive(opusQueue, &stale, 0) == pdTRUE) statOpusDropped++;
+    }
     if (xQueueSend(opusQueue, &pkt, 0) != pdTRUE) statOpusDropped++;
     else {
       statOpusEncoded++;

@@ -378,6 +378,7 @@ inline void serviceVolumePot() {
 //  Link: audio out
 // ============================================================================
 inline void cdrSendAudio(const OpusPacket &pkt) {
+
   // [fw-takes-priority] While a firmware image is being received, audio copies
   // would saturate the link TX queue (3 copies x 50 fps) and starve the OTA
   // acks/chunks: the transfer crawled at ~7 KB/s and kept hitting a full
@@ -407,6 +408,25 @@ inline void cdrSendAudio(const OpusPacket &pkt) {
   // single loss now shows up as a real sequence gap for the player to conceal
   // (that is what the frame index in the payload is for). One copy cuts the
   // link load by two thirds.
+  // [cdr-output-pacer] The coder used to forward each encoded frame the moment
+  // it was produced, so a burst of I2S chunks became a burst on the link. With
+  // a 44.1 kHz source the resampler smoothed that; with a TV at 48 kHz
+  // (passthrough) it did not, and the transport board's queue turned the bursts
+  // into a permanent 240 ms delay (2026-12-05). Pace here - after every early
+  // return, so an OTA transfer is never delayed by it - so the wire sees one
+  // frame per period even when two chunks land together.
+  {
+    static uint32_t lastSendMs = 0;
+    const uint32_t nowMs = millis();
+    if (lastSendMs != 0) {
+      const uint32_t sinceMs = nowMs - lastSendMs;
+      if (sinceMs < (uint32_t)OPUS_FRAME_MS) {
+        vTaskDelay(pdMS_TO_TICKS((uint32_t)OPUS_FRAME_MS - sinceMs));
+      }
+    }
+    lastSendMs = millis();
+  }
+
   bool sent = false;
   for (int i = 0; i < EVD_AUDIO_COPIES; i++) {
     if (evdLinkSend(EVD_LINK_T_AUDIO, buf, (uint16_t)(n + 8))) sent = true;

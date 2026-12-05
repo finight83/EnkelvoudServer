@@ -1830,14 +1830,19 @@ static const char EVDCTRL_HTML[] PROGMEM = R"HTML(<!DOCTYPE html>
     // [node-chip-line] Latency cell, same thresholds as the PC dashboard:
     // amber from 80 ms, red from 250 ms, a dash before the node reports.
     function latClass(ms) { return 'node-lat' + (ms >= 250 ? ' bad' : (ms >= 80 ? ' warn' : '')); }
+    // [node-pipeline] Same split the PC dashboard shows: the reported number is
+    // the age of the audio when it ARRIVES, and one 20 ms frame of that is the
+    // audio itself - the coder cannot send a packet before it has captured the
+    // 20 ms it contains. The share an operator can act on is (reported - 20),
+    // i.e. air + transport. Showing only the age made the same "1-3 ms" reading
+    // on the PC look like latency when it was pipeline overhead alone.
+    var EVD_AUDIO_FRAME_MS = 20;
     function latencyHtml(ms) {
       if (typeof ms !== 'number' || ms < 0) return '<span class="node-lat" title="no stats yet">&mdash;</span>';
-      // [node-lat-is-transit] This number is the audio TRANSIT time: capture on
-      // the coder board to arrival at the node, derived from the server clock.
-      // It is NOT the playout buffer, which is what Advanced > Encoding >
-      // Buffer (ms) sets. Say so, or the two get compared and the buffer looks
-      // like it is being ignored.
-      return '<span class="' + latClass(ms) + '" title="audio transit: capture on the coder board to arrival here (not the playout buffer)">' + Math.round(ms) + ' ms</span>';
+      var pipe = Math.max(0, Math.round(ms) - EVD_AUDIO_FRAME_MS);
+      return '<span class="' + latClass(ms) + '" title="audio age at arrival = ' +
+             EVD_AUDIO_FRAME_MS + ' ms frame + ' + pipe + ' ms pipeline (air + transport). Not the playout buffer.">' +
+             Math.round(ms) + ' ms <span style="opacity:0.65;">(pipe ' + pipe + ')</span></span>';
     }
     function paintNodeLatency() {
       var chips = document.querySelectorAll('.node-chip[data-ip]');

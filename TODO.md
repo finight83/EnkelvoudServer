@@ -184,3 +184,33 @@ discarded in the same period), crc +0, 30,269 link frames (2 x 50/s).
 
 Still to prove: that it survives a real burst - the 5-minute window that
 validated the plumbing happened to have zero CRC errors.
+
+## 16. TV over Bluetooth: "super soft" - DONE (2026-12-05)
+
+**Symptom.** A TV connected over A2DP played, but very quietly. A PC and a
+phone were fine.
+
+**Cause.** A TV never sends AVRCP volume. On connect the source forces
+13/127 (10 %) for every peer, and the 3 s fallback used to raise that to full
+scale for non-computer peers - but [connect-volume-10] made it *hold* 10 % for
+everyone. With the attenuation on our side of the link, the TV's own volume
+slider could do nothing about it.
+
+**Fix** (EnkelvoudSource, EVDBTMain.h `serviceVolumeFallback`): a COMPUTER peer
+still holds 10 % (its volume arrives separately from the Windows mixer, and
+unity would blast the room on connect); every OTHER peer now goes to 127 once
+no AVRCP volume arrives in 3 s, so the TV attenuates and the room is not
+"super soft". Verified live: `vol=127` four seconds after the reconnect.
+
+**Also in the same session** (the TV exposed two more):
+
+1. **[opus-backlog-cap]** The transport board held a standing 12-frame queue
+   (240 ms): bursty arrivals, paced departures, matching averages, so it never
+   drained. Every node ran ~100 ms late with an empty queue. Dropping the
+   OLDEST frame above 3 bounds the delay; measured after: opusQD 0, avgLat
+   243 ms -> 0.6 ms, headroom -100 ms -> +27 ms, 50 pkt/s, 0 late.
+2. **[cdr-output-pacer]** The coder forwarded each frame the moment it was
+   encoded, so a burst of I2S chunks became a burst on the link. With a
+   44.1 kHz source the resampler smoothed it; a 48 kHz TV in passthrough did
+   not. It now waits out the remainder of the frame period before sending, so
+   the wire sees one frame per 20 ms regardless of chunk arrival.
