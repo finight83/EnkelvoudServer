@@ -230,3 +230,25 @@ Also tried and reverted: a blocking output pacer on the coder. It did not change
 the encode cost (enc stayed ~12 ms) and it delayed the encode task, so it was
 removed. The encode cost comes from complexity 6 + EQ + VBR at full scale, and
 it is present at 44.1 kHz too - not TV-specific.
+
+## 17. Crossovers are per-driver and deliberately adjustable (2026-12-06)
+
+Not a fixed complementary crossover, and must not be "fixed" into one.
+
+Each node drives up to 4 drivers and each driver has its own HP/LP pair on two
+sliders, so the operator matches the bands to the drivers that are actually
+installed - e.g. sub 0-90, woofer 80-200, mid 150-10000, tweeter 5000-20000.
+Overlap is intentional (it fills the region between two real drivers), and so is
+a gap. The per-driver volume is the trim for the +6 dB where two bands overlap.
+
+An audit on 2026-12-06 flagged the overlap as a flaw and proposed forcing both
+sides of each crossover to one frequency. That was wrong: it would remove the
+only mechanism for following real hardware. The intent is now recorded at the
+top of EVDPFilters.h so the same mistake is not made again.
+
+Still valid from that audit (correctness, no sound change):
+- a filter silently bypassed by the 20 Hz / 0.44*fs gate,
+- low > high is only rejected by /save, not by SpeakerFilter::configure(),
+- the idempotency key ignores fs, so a rate change would keep stale coefficients,
+- the subsonic 15 Hz state-preservation trick assumes those coefficients never
+  change (document/assert it if the cutoff ever becomes a setting).
