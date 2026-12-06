@@ -272,7 +272,12 @@ inline void ctrLinkRx(uint8_t type, const uint8_t *payload, uint16_t len, uint32
     // at a few frames and costs one frame at the peak of a burst, which the
     // player conceals. Dropping the newest (the old rule) leaves the backlog.
     #ifndef EVD_OPUS_MAX_BACKLOG
-    #define EVD_OPUS_MAX_BACKLOG 3
+    // 6, not 3: the coder sends two copies per frame (one immediate, one 40 ms
+    // later), so arrivals come in pairs and a 3-frame ceiling clipped the peak
+    // of every burst - ~9 dropped frames a minute, each a 20 ms hole the player
+    // hears as a glitch. 6 still bounds the standing delay at 120 ms, which is
+    // well inside the 300 ms buffer.
+    #define EVD_OPUS_MAX_BACKLOG 6
     #endif
     if (uxQueueMessagesWaiting(opusQueue) > EVD_OPUS_MAX_BACKLOG) {
       OpusPacket stale;

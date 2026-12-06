@@ -214,3 +214,19 @@ no AVRCP volume arrives in 3 s, so the TV attenuates and the room is not
    44.1 kHz source the resampler smoothed it; a 48 kHz TV in passthrough did
    not. It now waits out the remainder of the frame period before sending, so
    the wire sees one frame per 20 ms regardless of chunk arrival.
+
+### Note 16b - the cap was too tight (2026-12-06)
+
+`EVD_OPUS_MAX_BACKLOG` 3 was clipping the peak of every burst: the coder sends
+two copies per frame (one immediate, one 40 ms later), so arrivals come in pairs
+and the 3-frame ceiling dropped ~9 frames a minute - each one a 20 ms hole,
+heard as a regular glitch. Raised to 6, which still bounds the standing delay at
+120 ms (well inside the 300 ms buffer).
+
+Measured over 90 s after the flash: drops +0 (was ~9/min), late 0, concealed 0,
+queues 7-8 frames, headroom 8-48 ms.
+
+Also tried and reverted: a blocking output pacer on the coder. It did not change
+the encode cost (enc stayed ~12 ms) and it delayed the encode task, so it was
+removed. The encode cost comes from complexity 6 + EQ + VBR at full scale, and
+it is present at 44.1 kHz too - not TV-specific.
